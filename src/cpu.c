@@ -2,32 +2,48 @@
 
 // Every set of instruction is 16 bit
 //
-// ADD/SUB/MUL /DIV reg = [ OP : 4 ][ M_REG : 1 ][ DST : 3 ][ SRC1 : 3 ][ SRC2 : 3 ][ FLAG : 2 ]
-// AND/XOR/NAND/NOR reg = [ OP : 4 ][ M_REG : 1 ][ DST : 3 ][ SRC1 : 3 ][ SRC2 : 3 ][ FLAG : 2 ]
-// NOT/EQL/NQL /LTH reg = [ OP : 4 ][ M_REG : 1 ][ DST : 3 ][ SRC1 : 3 ][ FLAG : 2 ][ PADD : 3 ]
+// -------------------------- REG MODE -------------------------------
+// BWL  reg   = [OP:4=0x0][M_REG:1=1][BSE:3][         PAD:8          ]
+// MOV  reg   = [OP:4=0x1][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
 //
-// SYS reg     = [ OP : 4 ][ M_REG : 1 ][ SOP  : 3 ][        PADD : 8        ]
+// ADD  reg   = [OP:4=0x2][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=0]
+// SUB  reg   = [OP:4=0x2][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=1]
+// MUL  reg   = [OP:4=0x2][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=2]
+// DIV  reg   = [OP:4=0x2][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=3]
 //
-// BWL reg     = [ OP : 4 ][ M_REG : 1 ][ BASE : 3 ][        PADD : 8        ]
-// MOV reg     = [ OP : 4 ][ M_REG : 1 ][ DST  : 3 ][ SRC1 : 3 ][  PADD : 5  ]
-// BNZ reg     = [ OP : 4 ][ M_REG : 1 ][ COND : 3 ][ SRC1 : 3 ][  PADD : 5  ]
-// LEA reg     = [ OP : 4 ][ M_REG : 1 ][ DST  : 3 ][ SRC1 : 3 ][  PADD : 5  ]
-// LDR reg     = [ OP : 4 ][ M_REG : 1 ][ DST  : 3 ][ SRC1 : 3 ][  PADD : 5  ]
-// STR reg     = [ OP : 4 ][ M_REG : 1 ][ DST  : 3 ][ SRC1 : 3 ][  PADD : 5  ]
-// BIZ reg     = [ OP : 4 ][ M_REG : 1 ][ DST  : 3 ][        PADD : 8        ]
+// NOT  reg   = [OP:4=0x3][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG2:2=0]
+// EQL  reg   = [OP:4=0x3][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=1]
+// NQL  reg   = [OP:4=0x3][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=2]
+// LTH  reg   = [OP:4=0x3][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=3]
 //
-// BWL off11   = [ OP : 4 ][ M_IMM : 1 ][            off11 : 11              ]
-// MOV imm8    = [ OP : 4 ][ M_IMM : 1 ][ DST  : 3 ][        imm8 : 8        ]
-// NOT imm8    = [ OP : 4 ][ M_IMM : 1 ][ DST  : 3 ][        imm8 : 8        ]
-// BNZ imm8    = [ OP : 4 ][ M_IMM : 1 ][ COND : 3 ][        imm8 : 8        ]
-// ADD imm5    = [ OP : 4 ][ M_IMM : 1 ][ DST  : 3 ][ SRC1 : 3 ][  imm5 : 5  ]
-// AND imm5    = [ OP : 4 ][ M_IMM : 1 ][ DST  : 3 ][ SRC1 : 3 ][  imm5 : 5  ]
-// SYS sop     = [ OP : 4 ][ M_IMM : 1 ][        sop : 8       ][  PADD : 3  ]
+// AND  reg   = [OP:4=0x4][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=0]
+// XOR  reg   = [OP:4=0x4][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=1]
+// NAND reg   = [OP:4=0x4][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=2]
+// NXOR reg   = [OP:4=0x4][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=3]
 //
-// LEA imm8    = [ OP : 4 ][ M_IMM : 1 ][ DST : 3 ][         imm8 : 8        ]
-// LDR imm5    = [ OP : 4 ][ M_IMM : 1 ][ DST : 3 ][ SRC1 : 3 ][   imm5 : 5  ]
-// STR imm8    = [ OP : 4 ][ M_IMM : 1 ][ DST : 3 ][         imm8 : 8        ]
-// BIZ imm8    = [ OP : 4 ][ M_IMM : 1 ][ COND : 3 ][        imm8 : 8        ]
+// BNZ  reg   = [OP:4=0x5][M_REG:1=1][CND:3][SRC1:3][      PAD:5     ]
+// STR  reg   = [OP:4=0x6][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
+// LEA  reg   = [OP:4=0x7][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
+// LDR  reg   = [OP:4=0x8][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
+// BIZ  reg   = [OP:4=0x9][M_REG:1=1][DST:3][         PAD:8          ]
+//
+// SYS  reg   = SYS doesn't have reg mode
+//
+// -------------------------- IMM MODE -------------------------------
+// BWL  off11 = [OP:4=0x0][M_IMM:1=0][          off11:11             ]
+// MOV  imm8  = [OP:4=0x1][M_IMM:1=0][DST:3][        imm8:8          ]
+// ADD  imm5  = [OP:4=0x2][M_IMM:1=0][DST:3][SRC1:3][     imm5:5     ]
+// NOT  imm8  = [OP:4=0x3][M_IMM:1=0][DST:3][        imm8:8          ]
+// AND  imm5  = [OP:4=0x4][M_IMM:1=0][DST:3][SRC1:3][     imm5:5     ]
+// BNZ  imm8  = [OP:4=0x5][M_IMM:1=0][CND:3][        imm8:8          ]
+// STR  imm8  = [OP:4=0x6][M_IMM:1=0][DST:3][        imm8:8          ]
+//
+// LEA  imm8  = [OP:4=0x7][M_IMM:1=0][DST:3][        imm8:8          ]
+// LDR  imm5  = [OP:4=0x8][M_IMM:1=0][DST:3][SRC1:3][     imm5:5     ]
+// BIZ  imm8  = [OP:4=0x9][M_IMM:1=0][CND:3][        imm8:8          ]
+//
+// maybe we can get rid of MODE for SYS opcode since its always imm
+// SYS  imm8  = [OP:4=0xf][M_IMM:1=0][PAD:3][        imm8:8          ]
 //
 // example:
 //   BIN: 0001  0       000   01000011
@@ -41,13 +57,13 @@
 #include "display.c"
 #include "global.h"
 
-static u8 sdmp(u16 pc)
+static u8 sdmp(void)
 {
   u16 arg0 = cpu[R0];
   u16 arg1 = cpu[R1];
   switch(arg0) {
-    case DNUM: printf("%d", arg1);                        break;
-    case DHEX: printf("0x%02X", arg1);                    break;
+    case DNUM: printf("%d", arg1);                             break;
+    case DHEX: printf("0x%02X", arg1);                         break;
     case DCHR: printf("%.*s",  (int)sizeof(arg1), (u8*)&arg1); break;
     default: {
       LOGE("invalid DMP format (0x%02X) pc=0x%04X", arg0, pc);
@@ -61,16 +77,16 @@ static u8 sdmp(u16 pc)
 static u8 run_rom(u16 *rom, u16 rom_size)
 {
 
-  if (rom_size > MAX_ROM_SIZE) {
+  if (rom_size >= MAX_ROM_SIZE) {
     LOGE("your rom is to large (%hu) MAX_ROM_SIZE = %d", rom_size, MAX_ROM_SIZE);
     return ERR_ROM_TO_LARGE;
   }
 
-  memcpy(&mem[START_ROM], rom, rom_size * sizeof(rom[0]));
+  memcpy(&ram[START_ROM], rom, rom_size * sizeof(rom[0]));
 
   u32 counter = 0;
-  for(u16 pc = START_ROM; pc < START_ROM + rom_size; ++pc) {
-    u16 ins = mem[pc];
+  for(pc = START_ROM; pc < START_ROM + rom_size; ++pc) {
+    u16 ins = ram[pc];
 
     switch(OP) {
       case OP_BWL: {
@@ -85,13 +101,13 @@ static u8 run_rom(u16 *rom, u16 rom_size)
       case OP_ADD: {
         if(MODE == M_IMM) { DST = SRC1 + IMM5; }
         else              {
-          switch(FLAG) {
+          switch(FLG2) {
             case 0: DST =      SRC1 + SRC2; break;
             case 1: DST =      SRC1 - SRC2; break;
             case 2: DST = (u32)SRC1 * SRC2; break;
             // MOTE: iam not sure it would be better if just silent or crash
             case 3: DST = SRC2 != 0 ? SRC1 / SRC2 : 0; break;
-            default: LOGE("invalid SUB flag (%d) pc=0x%04X", FLAG, pc); return ERR_INVALID_SUB_FLAG;
+            default: LOGE("invalid SUB flag (%d) pc=0x%04X", FLG2, pc); return ERR_INVALID_SUB_FLAG;
           }
         }
       } break;
@@ -99,12 +115,12 @@ static u8 run_rom(u16 *rom, u16 rom_size)
       case OP_AND: {
         if(MODE == M_IMM) { DST = SRC1 & IMM5; }
         else              {
-          switch(FLAG) {
+          switch(FLG2) {
             case 0: DST =   SRC1 & SRC2;  break;
             case 1: DST =   SRC1 ^ SRC2;  break;
             case 2: DST = ~(SRC1 & SRC2); break;
             case 3: DST = ~(SRC1 ^ SRC2); break;
-            default: LOGE("invalid AND flag (%d) pc=0x%04X", FLAG, pc); return ERR_INVALID_AND_FLAG;
+            default: LOGE("invalid AND flag (%d) pc=0x%04X", FLG2, pc); return ERR_INVALID_AND_FLAG;
           }
         }
       } break;
@@ -112,12 +128,12 @@ static u8 run_rom(u16 *rom, u16 rom_size)
       case OP_NOT: {
         if(MODE == M_IMM) { DST = ~IMM8; }
         else              {
-          switch(FLAG) {
+          switch(FLG2) {
             case 0: DST =  ~SRC1;         break;
             case 1: DST =   SRC1 == SRC2; break;
             case 2: DST =   SRC1 != SRC2; break;
             case 3: DST =   SRC1 <  SRC2; break;
-            default: LOGE("invalid NOT flag (%d) pc=0x%04X", FLAG, pc); return ERR_INVALID_NOT_FLAG;
+            default: LOGE("invalid NOT flag (%d) pc=0x%04X", FLG2, pc); return ERR_INVALID_NOT_FLAG;
           }
         }
 
@@ -126,13 +142,13 @@ static u8 run_rom(u16 *rom, u16 rom_size)
       case OP_BNZ: { if(DST != 0) pc -=  ((MODE == M_IMM) ? IMM8 : SRC1);      } break;
       case OP_BIZ: { if(DST == 0) pc +=  ((MODE == M_IMM) ? IMM8 : SRC1);      } break;
 
-      case OP_LDR: { DST      =          ((MODE == M_IMM) ? IMM5 : mem[SRC1]); } break;
+      case OP_LDR: { DST      =          ((MODE == M_IMM) ? IMM5 : ram[SRC1]); } break;
       case OP_LEA: { DST      = pc + 1 + ((MODE == M_IMM) ? IMM8 : SRC1);      } break;
-      case OP_STR: { mem[DST] =          ((MODE == M_IMM) ? IMM8 : SRC1);      } break;
+      case OP_STR: { ram[DST] =          ((MODE == M_IMM) ? IMM8 : SRC1);      } break;
       case OP_SYS: {
         u8 sop = IMM8; // size of sop same as imm8
         switch(sop) {
-          case SDMP: if(sdmp(pc) != 0) return 1; break;
+          case SDMP: if(sdmp() != 0) return 1; break;
           case SEXT: return cpu[R0];
 
           default: {

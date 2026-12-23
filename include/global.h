@@ -3,6 +3,8 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <limits.h>
+#include <assert.h>
 
 typedef int8_t   s8;
 typedef uint8_t  u8;
@@ -11,22 +13,26 @@ typedef uint32_t u32;
 
 #define MAX_REGISTER 8
 
-#define MAX_MEMORY        65536  // 64K word = 128 KiB
-#define MAX_ROM_SIZE      4096   // 4 KiB
+#define MAX_MEMORY        65536  // 128 KiB
+#define MAX_ROM_SIZE      4096   // 8 KiB
 #define START_ROM         (MAX_MEMORY - MAX_ROM_SIZE - 0x000000)
 #define SCREEN_W          (80) // 160
 #define SCREEN_H          (48) // 144
 #define MAX_VRAM          (SCREEN_W * SCREEN_H)
 #define VRAM_START        (MAX_MEMORY - MAX_ROM_SIZE - MAX_VRAM)
 #define VRAM_END          (MAX_MEMORY - MAX_ROM_SIZE - 0x000000)
-#define INS_PER_FRAME     50000
+#define INS_PER_FRAME     100000
 #define TARGET_FPS        60
 
 static u16 cpu[MAX_REGISTER] = { 0 };
-static u16 mem[MAX_MEMORY]   = { 0 };
+static u16 ram[MAX_MEMORY  ] = { 0 };
+static u16 rom[MAX_ROM_SIZE] = { 0 };
+static u16 pc                = 0x0000;
+
+static_assert(MAX_MEMORY - 1 <= UINT16_MAX, "MEMORY bigger than 16 bit max");
 
 typedef enum {
-  OP_BWL = 0x0, // `Branch With Link`
+  OP_BWL = 0x0,
   OP_MOV = 0x1,
   OP_ADD = 0x2,
   OP_NOT = 0x3,
@@ -36,6 +42,7 @@ typedef enum {
   OP_LEA = 0x7,
   OP_LDR = 0x8,
   OP_BIZ = 0x9,
+  // We still have 5 opcode again
   OP_SYS = 0xf,
 } Opcode;
 
@@ -120,9 +127,9 @@ typedef enum {
 #define ENCODE_NAND(dst, src1, src2) ( ENCODE_RE3(OP_AND, dst, src1, src2) | 2 ) // 2 = NAND flag
 #define ENCODE_NXOR(dst, src1, src2) ( ENCODE_RE3(OP_AND, dst, src1, src2) | 3 ) // 3 = NXOR flag
 
-#define ENCODE_EQL(dst, src1, src2)  ( ENCODE_RE3(OP_NOT, dst, src1, src2) | 1 ) // 1 = EQL flag
-#define ENCODE_NQL(dst, src1, src2)  ( ENCODE_RE3(OP_NOT, dst, src1, src2) | 2 ) // 2 = NQL flag
-#define ENCODE_LTH(dst, src1, src2)  ( ENCODE_RE3(OP_NOT, dst, src1, src2) | 3 ) // 3 = LTH flag
+#define ENCODE_EQL(dst, src1, src2)  ( ENCODE_RE3(OP_NOT, dst, src1, src2) | 1 ) // 1 = EQL  flag
+#define ENCODE_NQL(dst, src1, src2)  ( ENCODE_RE3(OP_NOT, dst, src1, src2) | 2 ) // 2 = NQL  flag
+#define ENCODE_LTH(dst, src1, src2)  ( ENCODE_RE3(OP_NOT, dst, src1, src2) | 3 ) // 3 = LTH  flag
 
 #define ENCODE_SYS(sop)             ( OP_SYS << 12 | ((sop) & 0xFF) )
 #define ENCODE_BWL(off11)           ( OP_BWL << 12 | M_IMM << 11 | ((off11) & 0x7FF) )
@@ -131,7 +138,7 @@ typedef enum {
 
 #define RGB565(r, g, b) ((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3))
 
-#define FLAG        (   ((ins) >> 0) & 0x3  )
+#define FLG2        ((  (ins) >> 0 ) & 0x03 )
 #define OP          ((  (ins) >> 12) & 0x0F )
 #define MODE        ((  (ins) >> 11) & 0x01 )
 #define IMM8        ((  (ins) >> 0 ) & 0xFF )

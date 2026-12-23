@@ -1,56 +1,60 @@
-#include <time.h>
+#include <stdio.h>
+#include <string.h>
 #include "global.h"
 
-static void rgb888(u16 p, int *r, int *g, int *b)
+static char frame[SCREEN_H / 2 * SCREEN_W * 50 + 64];
+static u16 prev[SCREEN_H * SCREEN_W];
+
+static char *put_num(char *o, unsigned v)
 {
-  *r = ((p >> 11) & 0x1F) * 255 / 31;
-  *g = ((p >> 5)  & 0x3F) * 255 / 63;
-  *b = ( p        & 0x1F) * 255 / 31;
+  if (v >= 100) *o++ = '0' + v / 100;
+  if (v >= 10)  *o++ = '0' + v / 10 % 10;
+  *o++ = '0' + v % 10;
+  return o;
 }
 
-static char frame[SCREEN_H / 2 * SCREEN_W * 40 + SCREEN_H];
+static char *put_color(char *o, char layer, u16 p) /* '3'=fg, '4'=bg */
+{
+  *o++ = '\x1b'; *o++ = '['; *o++ = layer;
+  memcpy(o, "8;2;", 4); o += 4;
+  o = put_num(o, ((p >> 11) & 31) * 255 / 31); *o++ = ';';
+  o = put_num(o, ((p >> 5) & 63) * 255 / 63);  *o++ = ';';
+  o = put_num(o, (p & 31) * 255 / 31);         *o++ = 'm';
+  return o;
+}
 
 static void display(void)
 {
-  const u16 *vram = &mem[VRAM_START];
+  static int first = 1;
+  const u16 *vram = &ram[VRAM_START];
   char *out = frame;
+  int fg = -1, bg = -1;
 
-  out += sprintf(out, "\x1b[H");
+  out += sprintf(out, "\x1b[?2026h"); /* anti-tearing */
 
   for (int y = 0; y < SCREEN_H; y += 2) {
-    int last_r1 = -1, last_g1 = -1, last_b1 = -1;
-    int last_r2 = -1, last_g2 = -1, last_b2 = -1;
-
+    int cursor = -1;
     for (int x = 0; x < SCREEN_W; ++x) {
-      int r1, g1, b1, r2, g2, b2;
+      int i = y * SCREEN_W + x;
+      u16 top = vram[i], bot = vram[i + SCREEN_W];
 
-      rgb888(vram[y * SCREEN_W + x], &r1, &g1, &b1);
-      rgb888(vram[(y + 1) * SCREEN_W + x], &r2, &g2, &b2);
+      if (!first && top == prev[i] && bot == prev[i + SCREEN_W])
+        continue;
+      prev[i] = top;
+      prev[i + SCREEN_W] = bot;
 
-      if (r1 != last_r1 || g1 != last_g1 || b1 != last_b1 ||
-          r2 != last_r2 || g2 != last_g2 || b2 != last_b2) {
+      if (x != cursor)
+        out += sprintf(out, "\x1b[%d;%dH", y / 2 + 1, x + 1);
+      if (top != fg) out = put_color(out, '3', fg = top);
+      if (bot != bg) out = put_color(out, '4', bg = bot);
 
-        out += sprintf(out,
-            "\x1b[38;2;%d;%d;%dm"
-            "\x1b[48;2;%d;%d;%dm",
-            r1, g1, b1, r2, g2, b2);
-
-        last_r1 = r1;
-        last_g1 = g1;
-        last_b1 = b1;
-        last_r2 = r2;
-        last_g2 = g2;
-        last_b2 = b2;
-      }
-
-      *out++ = '\xE2';
-      *out++ = '\x96';
-      *out++ = '\x80';
+      memcpy(out, "\xE2\x96\x80", 3); out += 3;
+      cursor = x + 1;
     }
-
-    out += sprintf(out, "\x1b[0m\n");
   }
+  first = 0;
 
+  out += sprintf(out, "\x1b[0m\x1b[?2026l");
   fwrite(frame, 1, out - frame, stdout);
   fflush(stdout);
 }

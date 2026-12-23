@@ -5,20 +5,18 @@ set -e
 BUILD_TYPE=Release
 
 CC=clang
-CFLAGS=(-Wall -Wextra -Iinclude)
+CFLAGS=( -Wall -Wextra -Iinclude )
 
 BUILDIR=build
 SRCDIR=src
 
 OUTBIN=avm
-SRCS=(
-  main.c
-)
+SRCS=( main.c )
 
 OBJS=()
 
 if [[ "$BUILD_TYPE" = "Release" ]]; then
-  CFLAGS+=(-O2 -march=native -ffast-math)
+  CFLAGS+=(-O2 -flto -march=native -ffast-math)
 elif [[ "$BUILD_TYPE" = "Debug" ]]; then
   CFLAGS+=(-O0 -ggdb -fsanitize=address)
 else
@@ -35,7 +33,7 @@ for src in "${SRCS[@]}"; do
   $CC -c -o "$BUILDIR/$src.o" "${CFLAGS[@]}" "$SRCDIR/$src"
 done
 
-echo "INFO: Compiling into final executable"
+echo "INFO: Compiling avm VM"
 $CC -o "$BUILDIR/$OUTBIN" "${CFLAGS[@]}" ${OBJS[@]}
 
 echo "INFO: Done -> $BUILDIR/$OUTBIN"

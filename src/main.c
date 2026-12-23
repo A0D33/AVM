@@ -1,6 +1,8 @@
 #include <errno.h>
 #include <libgen.h>
 
+#define __NO_LOG__
+
 #include "cpu.c"
 
 static void dump(const char *dumpPath, void *data, size_t dataSize)
@@ -25,6 +27,8 @@ static u16 read_rom(FILE *fp, u16 *rom, u16 max)
 
 int main(int argc, char **argv)
 {
+#if 0
+  // DO NOT DELETE THIS!!!!
   u16 rom12[] = {
     // setup
     ENCODE_IM8(OP_MOV, R1, VRAM_START >> 8),
@@ -156,8 +160,7 @@ int main(int argc, char **argv)
     /*          */ ENCODE_RET(),
     /*          */
   }; (void)rom1;
-
-  u16 rom[MAX_ROM_SIZE] = { 0 };
+#endif // 0
 
   if(argc < 2) {
     fprintf(stderr, "\n", basename(argv[0]));
@@ -173,11 +176,11 @@ int main(int argc, char **argv)
   }
 
   u16 rom_size = read_rom(fp, rom, MAX_ROM_SIZE);
-  u8  err_code = run_rom(rom, rom_size);
+  u8  err_code = run_rom (rom, rom_size);
 
-  LOGI("VM exiting with code %d", err_code);
+  // LOGI("VM exiting with code %d", err_code);
   fclose(fp);
 
   // for (u8 r = 0; r < 5; ++r) LOGI("R%d = %d", r, cpu[r]);
-  return 0;
+  return err_code;
 }
