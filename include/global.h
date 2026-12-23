@@ -13,23 +13,24 @@ typedef uint32_t u32;
 
 #define MAX_REGISTER 8
 
-#define MAX_MEMORY        65536  // 128 KiB
+#define MAX_RAM           65536  // 128 KiB
 #define MAX_ROM_SIZE      4096   // 8 KiB
-#define START_ROM         (MAX_MEMORY - MAX_ROM_SIZE - 0x000000)
+#define START_ROM         (MAX_RAM - MAX_ROM_SIZE - 0x000000)
 #define SCREEN_W          (80) // 160
 #define SCREEN_H          (48) // 144
 #define MAX_VRAM          (SCREEN_W * SCREEN_H)
-#define VRAM_START        (MAX_MEMORY - MAX_ROM_SIZE - MAX_VRAM)
-#define VRAM_END          (MAX_MEMORY - MAX_ROM_SIZE - 0x000000)
 #define INS_PER_FRAME     100000
 #define TARGET_FPS        60
 
-static u16 cpu[MAX_REGISTER] = { 0 };
-static u16 ram[MAX_MEMORY  ] = { 0 };
-static u16 rom[MAX_ROM_SIZE] = { 0 };
-static u16 pc                = 0x0000;
+static struct {
+  u16 cpu [MAX_REGISTER];
+  u16 ram [MAX_RAM     ];
+  u16 vram[MAX_VRAM    ];
+  u16 pc;
+} avm = { 0 };
 
-static_assert(MAX_MEMORY - 1 <= UINT16_MAX, "MEMORY bigger than 16 bit max");
+static_assert(MAX_RAM  - 1 <= UINT16_MAX,  "RAM bigger than 16 bit max");
+static_assert(MAX_VRAM - 1 <= UINT16_MAX, "VRAM bigger than 16 bit max");
 
 typedef enum {
   OP_BWL = 0x0,
@@ -42,7 +43,8 @@ typedef enum {
   OP_LEA = 0x7,
   OP_LDR = 0x8,
   OP_BIZ = 0x9,
-  // We still have 5 opcode again
+  OP_STV = 0xA,
+  // We still have 4 opcode left
   OP_SYS = 0xf,
 } Opcode;
 
@@ -57,6 +59,7 @@ typedef enum {
   ERR_INVALID_AND_FLAG,
   ERR_INVALID_NOT_FLAG,
   ERR_INVALID_MEMORY_ADDRESS,
+  ERR_INVALID_VRAM_ADDRESS,
   ERR_ROM_TO_LARGE,
 } Error;
 
