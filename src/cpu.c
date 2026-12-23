@@ -3,7 +3,11 @@
 // Every set of instruction is 16 bit
 //
 // -------------------------- REG MODE -------------------------------
-// BWL  reg   = [OP:4=0x0][M_REG:1=1][BSE:3][         PAD:8          ]
+// BWL  reg   = [OP:4=0x0][M_REG:1=1][BSE:3][     PAD:6    ][FLG2:2=0]
+// SUB  imm3  = [OP:4=0x0][M_REG:1=1][DST:3][SRC1:3][imm3:3][FLG2:2=1]
+// MUL  imm3  = [OP:4=0x0][M_REG:1=1][DST:3][SRC1:3][imm3:3][FLG2:2=2]
+// DIV  imm3  = [OP:4=0x0][M_REG:1=1][DST:3][SRC1:3][imm3:3][FLG2:2=3]
+//
 // MOV  reg   = [OP:4=0x1][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
 //
 // ADD  reg   = [OP:4=0x2][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=0]
@@ -26,7 +30,9 @@
 // LEA  reg   = [OP:4=0x7][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
 // LDR  reg   = [OP:4=0x8][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
 // BIZ  reg   = [OP:4=0x9][M_REG:1=1][DST:3][         PAD:8          ]
-// STV  reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
+//
+// STV  reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG1:1=0][PAD:1]
+// SHF  reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG1:1=1][DIR:1]
 //
 // SYS  reg   = SYS doesn't have reg mode
 //
@@ -46,7 +52,8 @@
 //
 // maybe we can get rid of MODE for SYS opcode since its always imm
 //
-// SYS  imm8  = [OP:4=0xf][M_IMM:1=0][PAD:3][        imm8:8          ]
+// SYS  imm8  = [OP:4=0xf][M_IMM:1=0][PAD:3][         imm8:8          ]
+// SHF  imm4  = [OP:4=0xf][M_REG:1=1][DST:3][SRC1:3][  imm4:4  ][DiR:1]
 //
 // example:
 //   BIN: 0001  0       000   01000011
@@ -77,7 +84,21 @@ static u8 sdmp(void)
   return 0;
 }
 
-static u8 run_rom(u16 *rom, u16 rom_size, bool always_display)
+static u8 SYS(u16 ins)
+{
+  switch(SOP) {
+    case SDMP: if(sdmp() != 0) return 1; break;
+
+    default: {
+      LOGE("invalid SYS number (0x%02X) pc=0x%04X", SOP, avm.pc);
+      return ERR_INVALID_SYS_NUMBER;
+    }
+  }
+
+  return 0;
+}
+
+static u8 run_rom(u16 *rom, u16 rom_size, bool is_gui)
 {
 
   if (rom_size >= MAX_ROM_SIZE) {
@@ -98,10 +119,26 @@ static u8 run_rom(u16 *rom, u16 rom_size, bool always_display)
 
     switch(OP) {
       case OP_BWL: {
+
         u16 next = avm.pc + 1;
-        u16 addr = (MODE == M_REG) ? DST : next + OFF11;
-        cpu[LR]  = next;
-        *pc      = addr - 1;
+        u16 addr = (MODE == M_IMM) ? next + OFF11 : DST;
+
+        if( MODE == M_REG) {
+          switch(FLG2) {
+            case 0: {
+              // only write LR if not it self
+              if(DECODE_DST(ins) != LR) cpu[LR] = next;
+              *pc      = addr - 1;
+            } break;
+            case 1: DST = SRC1 - IMM3; break;
+            case 2: DST = SRC1 * IMM3; break;
+            case 3: DST = SRC1 / IMM3; break;
+            default: LOGE("invalid BWL flag (%d) pc=0x%04X", FLG2, *pc); return ERR_INVALID_BWL_FLAG;
+          }
+        } else {
+          cpu[LR]  = next;
+          *pc      = addr - 1;
+        }
       } break;
 
       case OP_MOV: { DST = (MODE == M_IMM) ? IMM8 : SRC1; } break;
@@ -147,48 +184,56 @@ static u8 run_rom(u16 *rom, u16 rom_size, bool always_display)
 
       } break;
 
-      case OP_BNZ: { if(DST != 0) *pc -=   ((MODE == M_IMM) ? IMM8 : SRC1);      } break;
-      case OP_BIZ: { if(DST == 0) *pc +=   ((MODE == M_IMM) ? IMM8 : SRC1);      } break;
-      case OP_LDR: { DST       =           ((MODE == M_IMM) ? IMM5 : ram[SRC1]); } break;
-      case OP_LEA: { DST       = *pc + 1 + ((MODE == M_IMM) ? IMM8 : SRC1);      } break;
+      case OP_BNZ: { if(DST != 0) *pc -=    ((MODE == M_IMM) ? IMM8 : SRC1); } break;
+      case OP_BIZ: { if(DST == 0) *pc +=    ((MODE == M_IMM) ? IMM8 : SRC1); } break;
+      case OP_LEA: {    DST     = *pc + 1 + ((MODE == M_IMM) ? IMM8 : SRC1); } break;
+      case OP_LDR: {    DST            = ram[(MODE == M_IMM) ? IMM5 : SRC1]; } break;
 
       case OP_STR: {
-        // we doesn't care about W/R/X memory
-        ram[DST]  = ((MODE == M_IMM) ? IMM8 : SRC1);
+        u16 addr = ((MODE == M_IMM) ? IMM8 : SRC1);
+        if(DST >= MAX_DATA) {
+          LOGE("invalid write addr (0x%04X) ram pc=0x%04X", DST, *pc);
+          return ERR_INVALID_MEMORY_ADDRESS;
+        }
+        ram[DST] = addr;
       } break;
 
       case OP_STV: {
-        if(DST >= MAX_VRAM) {
-          LOGE("invalid addr (0x%04X) vram pc=0x%04X", DST, *pc);
-          return ERR_INVALID_VRAM_ADDRESS;
+        if (MODE == M_REG && FLG1) {            // FLG1 = 1: shift
+          if      (SRC2 > 15) DST = 0;
+          else if (ins  & 1 ) DST = SRC1 >> SRC2;
+          else                DST = SRC1 << SRC2;
+        } else {
+          if(DST >= MAX_VRAM) {
+            LOGE("invalid write addr (0x%04X) vram pc=0x%04X", DST, *pc);
+            return ERR_INVALID_VRAM_ADDRESS;
+          }
+          vram[DST] = (MODE == M_IMM) ? IMM8 : SRC1;
         }
-
-        vram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1);
       } break;
 
       case OP_SYS: {
-        u8 sop = IMM8; // size of sop same as imm8
-        switch(sop) {
-          case SDMP: if(sdmp() != 0) return 1; break;
-          case SEXT: return cpu[R0];
-
-          default: {
-            LOGE("invalid SysOpcode (0x%02X) pc=0x%04X", sop, *pc);
-            return ERR_INVALID_SYS_OPCODE;
-          }
+        if (MODE == M_IMM) {
+          if (SOP == SEXT) return avm.cpu[R0];
+          u8 ok = SYS(ins); if (ok != 0) return ok;
         }
+        else if (ins & 1)  DST = SRC1 >> DECODE_IMM4(ins);
+        else               DST = SRC1 << DECODE_IMM4(ins);
       } break;
+
 
       default: LOGE("invalid Opcode (0x%02X) pc=0x%04X", OP, *pc); return ERR_INVALID_OPCODE;
     }
 
-    if(++counter >= INS_PER_FRAME) {
-      display();
-      counter = 0;
+    if( is_gui ) {
+      if(++counter >= INS_PER_FRAME) {
+        display();
+        counter = 0;
+      }
     }
   }
 
-  if( always_display ) {
+  if( is_gui ) {
     while( true ) {
       if(++counter >= INS_PER_FRAME) { display(); counter = 0; }
     }

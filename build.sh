@@ -16,7 +16,7 @@ SRCS=( main.c )
 OBJS=()
 
 if [[ "$BUILD_TYPE" = "Release" ]]; then
-  CFLAGS+=(-O2 -flto -march=native -ffast-math)
+  CFLAGS+=(-O2 -flto -march=native -ffast-math -D__NO_LOG__ )
 elif [[ "$BUILD_TYPE" = "Debug" ]]; then
   CFLAGS+=(-O0 -ggdb -fsanitize=address)
 else

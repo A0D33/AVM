@@ -13,9 +13,29 @@ typedef uint32_t u32;
 
 #define MAX_REGISTER 8
 
-#define MAX_RAM           65536  // 128 KiB
-#define MAX_ROM_SIZE      4096   // 8 KiB
+// * * * * * * * * * * * * *
+// *                       *
+// *                       *
+// *                       *
+// *      DATA 120 KB      *
+// *        ( RWX )        *
+// *                       *
+// *                       *
+// *                       *
+// * * * * * * * * * * * * *
+// *                       *
+// *       ROM 8 KB        *
+// *        (R-X)          *
+// *                       *
+// * * * * * * * * * * * * *
+
+#define MAX_RAM           65536  // 128 KB
+#define MAX_ROM_SIZE      4096   // 8   KB
 #define START_ROM         (MAX_RAM - MAX_ROM_SIZE - 0x000000)
+#define MAX_DATA          (MAX_RAM - MAX_ROM_SIZE)
+#define START_DATA        0x0000
+#define END_DATA          (START_ROM - 0x0001)
+
 #define SCREEN_W          (80) // 160
 #define SCREEN_H          (48) // 144
 #define MAX_VRAM          (SCREEN_W * SCREEN_H)
@@ -53,11 +73,14 @@ typedef enum {
   ERR_UNEXPECTED_ERROR,
   ERR_INVALID_OPCODE,
   ERR_INVALID_DMP_FORMAT,
-  ERR_INVALID_SYS_OPCODE,
+  ERR_INVALID_SYS_NUMBER,
   ERR_INVALID_MODE,
   ERR_INVALID_SUB_FLAG,
   ERR_INVALID_AND_FLAG,
   ERR_INVALID_NOT_FLAG,
+  ERR_INVALID_SYS_FLAG,
+  ERR_INVALID_STV_FLAG,
+  ERR_INVALID_BWL_FLAG,
   ERR_INVALID_MEMORY_ADDRESS,
   ERR_INVALID_VRAM_ADDRESS,
   ERR_ROM_TO_LARGE,
@@ -65,11 +88,11 @@ typedef enum {
 
 typedef enum {
   SDMP, SBRK, SEXT,
-} SysOpcode;
+} SYS_Number;
 
 typedef enum {
   DNUM, DCHR, DHEX,
-} DMPFormat;
+} DMP_Format;
 
 typedef enum {
   R0, R1, R2, R3, R4, R5, R6, R7,
@@ -81,74 +104,84 @@ typedef enum {
   M_IMM, M_REG,
 } Mode;
 
-#define ENCODE_IM8(op, dst, imm8)       \
-  (                                     \
-    (op)     << 12 |                    \
-    M_IMM    << 11 |                    \
-    (dst)    << 8  |                    \
-    (imm8)   << 0                       \
-  )
+#define HI(c) ( ((c) >> 8) & 0xFF )
+#define LO(c) ( ((c) >> 0) & 0xFF )
 
-#define ENCODE_IM5(op, dst, src1, imm5) \
-  (                                     \
-    (op)     << 12 |                    \
-    M_IMM    << 11 |                    \
-    (dst)    << 8  |                    \
-    (src1)   << 5  |                    \
-    (((imm5) << 0) & 0x1F)              \
-  )
+#define RGB565(r, g, b) ( (((r) >> 3 ) << 11) | (((g) >> 2 ) << 5) | ((b) >> 3 ))
 
-#define ENCODE_RE1(op, dst)             \
-  (                                     \
-    (op)     << 12 |                    \
-    M_REG    << 11 |                    \
-    (dst)    << 8                       \
-  )
+// NOTE: colors are 16-bit RGB565, but MOV imm only takes 8 bits.
+//       Load them in two steps:
+//         MOV  Rx, HI(color)
+//         SHLI Rx, Rx, 8
+//         MOV  Ry, LO(color)
+//         ADD  Rx, Rx, Ry     // skip if LO(color) == 0
+#define RED   RGB565(255,   0,   0)
+#define GREEN RGB565(  0, 255,   0)
+#define BLUE  RGB565(  0,   0, 255)
+#define WHITE RGB565(255, 255, 255)
+#define BLACK RGB565(   0,  0,   0)
 
-#define ENCODE_RE2(op, dst, src1)       \
-  (                                     \
-    (op)     << 12 |                    \
-    M_REG    << 11 |                    \
-    (dst)    << 8  |                    \
-    (src1)   << 5                       \
-  )
+#define ENCODE_IMM8(op, dst, imm8)       ( (op) << 12 | M_IMM << 11 | (dst) << 8 | (imm8) << 0)
+#define ENCODE_IMM5(op, dst, src1, imm5) ( (op) << 12 | M_IMM << 11 | (dst) << 8 | (src1) << 5 | (((imm5) << 0) & 0x1F))
 
-#define ENCODE_RE3(op, dst, src1, src2) \
-  (                                     \
-    (op)     << 12 |                    \
-    M_REG    << 11 |                    \
-    (dst)    << 8  |                    \
-    (src1)   << 5  |                    \
-    (src2)   << 2                       \
-  )
+#define ENCODE_REG1(op, dst)             ( (op) << 12 | M_REG << 11 | (dst) << 8 )
+#define ENCODE_REG2(op, dst, src1)       ( (op) << 12 | M_REG << 11 | (dst) << 8 | (src1) << 5 )
+#define ENCODE_REG3(op, dst, src1, src2) ( (op) << 12 | M_REG << 11 | (dst) << 8 | (src1) << 5 | (src2) << 2)
 
-#define ENCODE_SUB(dst, src1, src2)  ( ENCODE_RE3(OP_ADD, dst, src1, src2) | 1 ) // 1 = SUB flag
-#define ENCODE_MUL(dst, src1, src2)  ( ENCODE_RE3(OP_ADD, dst, src1, src2) | 2 ) // 2 = MUL flag
-#define ENCODE_DIV(dst, src1, src2)  ( ENCODE_RE3(OP_ADD, dst, src1, src2) | 3 ) // 2 = DIV flag
+#define ENCODE_SUBR(dst, src1, src2) ( ENCODE_REG3(OP_ADD, dst, src1, src2) | 1 ) // 1 = SUB flag
+#define ENCODE_MULR(dst, src1, src2) ( ENCODE_REG3(OP_ADD, dst, src1, src2) | 2 ) // 2 = MUL flag
+#define ENCODE_DIVR(dst, src1, src2) ( ENCODE_REG3(OP_ADD, dst, src1, src2) | 3 ) // 2 = DIV flag
 
-#define ENCODE_XOR(dst, src1, src2)  ( ENCODE_RE3(OP_AND, dst, src1, src2) | 1 ) // 1 = XOR  flag
-#define ENCODE_NAND(dst, src1, src2) ( ENCODE_RE3(OP_AND, dst, src1, src2) | 2 ) // 2 = NAND flag
-#define ENCODE_NXOR(dst, src1, src2) ( ENCODE_RE3(OP_AND, dst, src1, src2) | 3 ) // 3 = NXOR flag
+#define ENCODE_SUBI(dst, src1, imm3) ( ENCODE_REG3(OP_BWL, dst, src1, ((imm3) - 1) & 0x7) | 1 ) // 1 = SUB flag
+#define ENCODE_MULI(dst, src1, imm3) ( ENCODE_REG3(OP_BWL, dst, src1, ((imm3) - 1) & 0x7) | 2 ) // 2 = MUL flag
+#define ENCODE_DIVI(dst, src1, imm3) ( ENCODE_REG3(OP_BWL, dst, src1, ((imm3) - 1) & 0x7) | 3 ) // 3 = DIV flag
 
-#define ENCODE_EQL(dst, src1, src2)  ( ENCODE_RE3(OP_NOT, dst, src1, src2) | 1 ) // 1 = EQL  flag
-#define ENCODE_NQL(dst, src1, src2)  ( ENCODE_RE3(OP_NOT, dst, src1, src2) | 2 ) // 2 = NQL  flag
-#define ENCODE_LTH(dst, src1, src2)  ( ENCODE_RE3(OP_NOT, dst, src1, src2) | 3 ) // 3 = LTH  flag
+#define ENCODE_XOR(dst, src1, src2)  ( ENCODE_REG3(OP_AND, dst, src1, src2) | 1 ) // 1 = XOR  flag
+#define ENCODE_NAND(dst, src1, src2) ( ENCODE_REG3(OP_AND, dst, src1, src2) | 2 ) // 2 = NAND flag
+#define ENCODE_NXOR(dst, src1, src2) ( ENCODE_REG3(OP_AND, dst, src1, src2) | 3 ) // 3 = NXOR flag
 
-#define ENCODE_SYS(sop)             ( OP_SYS << 12 | ((sop) & 0xFF) )
-#define ENCODE_BWL(off11)           ( OP_BWL << 12 | M_IMM << 11 | ((off11) & 0x7FF) )
+#define ENCODE_EQL(dst, src1, src2)  ( ENCODE_REG3(OP_NOT, dst, src1, src2) | 1 ) // 1 = EQL  flag
+#define ENCODE_NQL(dst, src1, src2)  ( ENCODE_REG3(OP_NOT, dst, src1, src2) | 2 ) // 2 = NQL  flag
+#define ENCODE_LTH(dst, src1, src2)  ( ENCODE_REG3(OP_NOT, dst, src1, src2) | 3 ) // 3 = LTH  flag
 
-#define ENCODE_RET() ENCODE_RE1(OP_BWL, LR)
+#define ENCODE_SHLR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 2 )
+#define ENCODE_SHRR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 3 )
 
-#define RGB565(r, g, b) ((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3))
+#define ENCODE_SYS(sop)              ( OP_SYS << 12 | M_IMM << 11 | ((sop) & 0xFF) << 3 )
+#define ENCODE_SHLI(dst, src1, imm4) ( OP_SYS << 12 | M_REG << 11 | (dst) << 8 | (src1) << 5 | ((imm4) & 0xF) << 1 | 0 )
+#define ENCODE_SHRI(dst, src1, imm4) ( OP_SYS << 12 | M_REG << 11 | (dst) << 8 | (src1) << 5 | ((imm4) & 0xF) << 1 | 1 )
 
-#define FLG2        ((  (ins) >> 0 ) & 0x03 )
-#define OP          ((  (ins) >> 12) & 0x0F )
-#define MODE        ((  (ins) >> 11) & 0x01 )
-#define IMM8        ((  (ins) >> 0 ) & 0xFF )
-#define IMM5        ((  (ins) >> 0 ) & 0x1F )
-#define DST   (cpu[ ((  (ins) >> 8 ) & 0x07 ) ])
-#define SRC1  (cpu[ ((  (ins) >> 5 ) & 0x07 ) ])
-#define SRC2  (cpu[ ((  (ins) >> 2 ) & 0x07 ) ])
-#define OFF11       (((((ins) >> 0 ) & 0x7FF) ^ 0x400) - 0x400)
+#define DECODE_IMM4(ins)  ( ((ins) >> 1) & 0xF )
+
+#define ENCODE_BWL(off11)            ( OP_BWL << 12 | M_IMM << 11 | ((off11) & 0x7FF) )
+#define ENCODE_RET()                 ( ENCODE_REG1(OP_BWL, LR) )
+
+#define DECODE_OPCODE(ins)    ((  (ins) >> 12) & 0x0F )
+#define DECODE_MODE(ins)      ((  (ins) >> 11) & 0x01 )
+
+#define DECODE_SOP(ins)       ((  (ins) >> 3 ) & 0xFF)
+#define DECODE_FLG1(ins)      ((  (ins) >> 0 ) & 0x02 )
+#define DECODE_FLG2(ins)      ((  (ins) >> 0 ) & 0x03 )
+#define DECODE_IMM8(ins)      ((  (ins) >> 0 ) & 0xFF )
+#define DECODE_IMM6(ins)      ((  (ins) >> 0 ) & 0x3F )
+#define DECODE_IMM5(ins)      ((  (ins) >> 0 ) & 0x1F )
+#define DECODE_IMM3(ins)      (( ((ins) >> 2 ) & 0x07 ) + 1)   // imm3 1-8 not 0-7
+#define DECODE_DST(ins)       ((  (ins) >> 8 ) & 0x07 )
+#define DECODE_SRC1(ins)      ((  (ins) >> 5 ) & 0x07 )
+#define DECODE_SRC2(ins)      ((  (ins) >> 2 ) & 0x07 )
+#define DECODE_OFF11(ins)     (((((ins) >> 0 ) & 0x7FF) ^ 0x400) - 0x400)
+
+#define SOP         DECODE_SOP(ins)
+#define FLG1        DECODE_FLG1(ins)
+#define FLG2        DECODE_FLG2(ins)
+#define OP          DECODE_OPCODE(ins)
+#define MODE        DECODE_MODE(ins)
+#define IMM8        DECODE_IMM8(ins)
+#define IMM3        DECODE_IMM3(ins)
+#define IMM5        DECODE_IMM5(ins)
+#define DST   (cpu[ DECODE_DST(ins)  ])
+#define SRC1  (cpu[ DECODE_SRC1(ins) ])
+#define SRC2  (cpu[ DECODE_SRC2(ins) ])
+#define OFF11       DECODE_OFF11(ins)
 
 #endif // __GLOBAL_H__

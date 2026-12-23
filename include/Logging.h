@@ -16,7 +16,7 @@
 #  define LOGE(fmt, ...)
 #endif // __NO_LOG__
 
-#define DBG(fmt, expr) (fprintf(stderr, "%s:%d " #expr " = " fmt "\n", __FILE__, __LINE__, expr))
+#define DBG(fmt, expr) (fprintf(stderr, "%s:%d: " #expr " = " fmt "\n", __FILE__, __LINE__, expr))
 #define DIE(fmt, ...)  (fprintf(stderr, "DIE: " fmt, ##__VA_ARGS__), abort())
 
 #endif // __LOGGING_H__
