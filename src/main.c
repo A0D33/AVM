@@ -3,12 +3,15 @@
 
 #include "cpu.c"
 
-static void dump(const char *dumpPath, void *data, size_t dataSize)
+static void dump(const char *dumpPath, const u16 *data, size_t count)
 {
   FILE *fp = fopen(dumpPath, "wb");
   if(fp == NULL) return;
 
-  fwrite(data, 1, dataSize, fp);
+  for(size_t i = 0; i < count; i++) {
+    fputc(LO(data[i]), fp);
+    fputc(HI(data[i]), fp);
+  }
 
   fclose(fp);
 }
@@ -169,10 +172,10 @@ int main(int argc, char **argv)
   (void)argv;
   (void)read_rom;
 
-#define INIT_ROM(_rom)                  \
-  u16 rom[MAX_ROM_SIZE] = { 0 };        \
-  u16 rom_size          = sizeof(_rom); \
-  memcpy(rom, _rom, rom_size);
+#define INIT_ROM(_rom)                                \
+  u16 rom[MAX_ROM_SIZE] = { 0 };                      \
+  u16 rom_size = sizeof(_rom) / sizeof((_rom)[0]);    \
+  memcpy(rom, _rom, sizeof(_rom));
 
 #define DUMP_ROM(rom) dump(#rom ".rom", rom, rom_size)
 
