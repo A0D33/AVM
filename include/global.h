@@ -14,12 +14,12 @@ typedef uint32_t u32;
 #define MAX_REGISTER 8
 
 #define MAX_RAM           65536    // 64 KB
-#define MAX_ROM_SIZE      (MAX_RAM-1)
+#define MAX_ROM_SIZE      MAX_RAM
 #define MAX_ROM_COUNT     10
 #define START_ROM         0x000000
 
-#define SCREEN_W          (80) // 160
-#define SCREEN_H          (48) // 144
+#define SCREEN_W          (240)
+#define SCREEN_H          (320)
 #define MAX_VRAM          (SCREEN_W * SCREEN_H)
 #define INS_PER_FRAME     100000
 #define TARGET_FPS        60
@@ -40,8 +40,11 @@ static struct {
 } avm = { 0 };
 
 static_assert(MAX_RAM  - 1 <= UINT16_MAX,  "RAM bigger than 16 bit max");
-static_assert(MAX_VRAM - 1 <= UINT16_MAX, "VRAM bigger than 16 bit max");
-static_assert(MAX_MRAM - 1 <= UINT16_MAX, "MRAM bigger than 16 bit max");
+static_assert(MAX_MRAM - 1 <= UINT16_MAX, "MRAM bigger than 32 bit max");
+static_assert(
+  SCREEN_W <= UINT16_MAX &&
+  SCREEN_H <= UINT16_MAX &&
+1, "VRAM bigger than 16 bit max");
 
 typedef enum {
   OP_BWL = 0x0,  // Branch with link
@@ -56,6 +59,8 @@ typedef enum {
   OP_BIZ = 0x9,  // Branch if     zero
   OP_STV = 0xA,  // store VRAM ( Video RAM )
   OP_STM = 0xB,  // store MRAM ( Music RAM )
+  OP_A32 = 0xC,  // ALU32 opcode
+
   // We still have 4 opcode left
   OP_SYS = 0xf,  // syscall
 } Opcode;
@@ -117,11 +122,11 @@ typedef enum {
 //         SHLI Rx, Rx, 8
 //         MOV  Ry, LO(color)
 //         ADD  Rx, Rx, Ry     // skip if LO(color) == 0
-#define RED   RGB565(255,   0,   0)
-#define GREEN RGB565(  0, 255,   0)
-#define BLUE  RGB565(  0,   0, 255)
-#define WHITE RGB565(255, 255, 255)
-#define BLACK RGB565(   0,  0,   0)
+#define ARED   RGB565(255,   0,   0)
+#define AGREEN RGB565(  0, 255,   0)
+#define ABLUE  RGB565(  0,   0, 255)
+#define AWHITE RGB565(255, 255, 255)
+#define ABLACK RGB565(   0,  0,   0)
 
 #define ENCODE_SYS(sop)                ( OP_SYS << 12 | M_IMM << 11 | ((sop) & 0xFF) << 3 )
 
@@ -152,6 +157,7 @@ typedef enum {
 #define ENCODE_LDV(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 2 ) // 2 = LDV flag
 #define ENCODE_LDM(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 3 ) // 3 = LDM flag
 
+#define ENCODE_STVP(x, y, color)     ( ENCODE_REG3(OP_STV, x, color, y) | 1 )
 #define ENCODE_SHLR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 2 ) // 2 = SHLR flag
 #define ENCODE_SHRR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 3 ) // 3 = SHRR flag
 #define ENCODE_SHLI(dst, src1, imm4) \
@@ -159,8 +165,12 @@ typedef enum {
 #define ENCODE_SHRI(dst, src1, imm4) \
   ( OP_SYS << 12 | M_REG << 11 | ( (dst) << 8 | (src1) << 5 | ((imm4) & 0xF) << 1 | 1 ) ) // 1 = SHRI flag
 
-#define ENCODE_BWL(off11)            ( OP_BWL << 12 | M_IMM << 11 | ((off11) & 0x7FF) )
-#define ENCODE_RET()                 ( ENCODE_REG1(OP_BWL, LR) )
+#define ENCODE_BWL(off11)             ( OP_BWL << 12 | M_IMM << 11 | ((off11) & 0x7FF) )
+#define ENCODE_RET()                  ( ENCODE_REG1(OP_BWL, LR) )
+#define ENCODE_ADD32(dst, src1, src2) ( ENCODE_REG3(OP_A32, dst, src1, src2) | 0 )
+#define ENCODE_SUB32(dst, src1, src2) ( ENCODE_REG3(OP_A32, dst, src1, src2) | 1 )
+#define ENCODE_MUL32(dst, src1, src2) ( ENCODE_REG3(OP_A32, dst, src1, src2) | 2 )
+#define ENCODE_DIV32(dst, src1, src2) ( ENCODE_REG3(OP_A32, dst, src1, src2) | 3 )
 
 #define DECODE_OPCODE(ins)    ((  (ins) >> 12) & 0x0F )
 #define DECODE_MODE(ins)      ((  (ins) >> 11) & 0x01 )

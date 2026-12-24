@@ -1,60 +1,44 @@
-#include <stdio.h>
-#include <string.h>
+#include <stdlib.h>
+#include <raylib.h>
+
 #include "global.h"
 
-static char frame[SCREEN_H / 2 * SCREEN_W * 50 + 64];
-static u16 prev[SCREEN_H * SCREEN_W];
+#define WINDOW_SCALE 2          // 240x320 -> 480x640
 
-static char *put_num(char *o, unsigned v)
+static Texture2D screen = { 0 };
+
+static void monitor_close(void)
 {
-  if (v >= 100) *o++ = '0' + v / 100;
-  if (v >= 10)  *o++ = '0' + v / 10 % 10;
-  *o++ = '0' + v % 10;
-  return o;
+  UnloadTexture(screen);
+  CloseWindow();
 }
 
-static char *put_color(char *o, char layer, u16 p) /* '3'=fg, '4'=bg */
+static void monitor_open(void)
 {
-  *o++ = '\x1b'; *o++ = '['; *o++ = layer;
-  memcpy(o, "8;2;", 4); o += 4;
-  o = put_num(o, ((p >> 11) & 31) * 255 / 31); *o++ = ';';
-  o = put_num(o, ((p >> 5) & 63) * 255 / 63);  *o++ = ';';
-  o = put_num(o, (p & 31) * 255 / 31);         *o++ = 'm';
-  return o;
+  InitWindow(SCREEN_W * WINDOW_SCALE, SCREEN_H * WINDOW_SCALE, "AVM");
+  SetTargetFPS(TARGET_FPS);
+
+  Image img = {
+    .data    = avm.vram,
+    .width   = SCREEN_W,
+    .height  = SCREEN_H,
+    .mipmaps = 1,
+    .format  = PIXELFORMAT_UNCOMPRESSED_R5G6B5,
+  };
+  screen = LoadTextureFromImage(img);
+  atexit(monitor_close);
 }
 
 static void display(void)
 {
-  static int first = 1;
-  const u16 *vram = avm.vram;
-  char *out = frame;
-  int fg = -1, bg = -1;
+  if (!IsWindowReady()) monitor_open();
+  if (WindowShouldClose()) exit(ERR_OK);
 
-  out += sprintf(out, "\x1b[?2026h"); /* anti-tearing */
+  UpdateTexture(screen, avm.vram);
 
-  for (int y = 0; y < SCREEN_H; y += 2) {
-    int cursor = -1;
-    for (int x = 0; x < SCREEN_W; ++x) {
-      int i = y * SCREEN_W + x;
-      u16 top = vram[i], bot = vram[i + SCREEN_W];
-
-      if (!first && top == prev[i] && bot == prev[i + SCREEN_W])
-        continue;
-      prev[i] = top;
-      prev[i + SCREEN_W] = bot;
-
-      if (x != cursor)
-        out += sprintf(out, "\x1b[%d;%dH", y / 2 + 1, x + 1);
-      if (top != fg) out = put_color(out, '3', fg = top);
-      if (bot != bg) out = put_color(out, '4', bg = bot);
-
-      memcpy(out, "\xE2\x96\x80", 3); out += 3;
-      cursor = x + 1;
-    }
-  }
-  first = 0;
-
-  out += sprintf(out, "\x1b[0m\x1b[?2026l");
-  fwrite(frame, 1, out - frame, stdout);
-  fflush(stdout);
+  BeginDrawing();
+    ClearBackground(BLACK);
+    DrawTextureEx(screen, (Vector2){ 0, 0 }, 0.0f, WINDOW_SCALE,
+                (Color){ 255, 255, 255, 255 });   // no tint
+  EndDrawing();
 }

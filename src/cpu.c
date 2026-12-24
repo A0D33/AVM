@@ -34,9 +34,12 @@
 // LDM  reg   = [OP:4=0x8][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG2:2=3]
 // BIZ  reg   = [OP:4=0x9][M_REG:1=1][DST:3][         PAD:8          ]
 //
-// STV  reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG1:1=0][PAD:1]
+// STV  reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG1:1=0][XY:0=0]
+// STM  reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
+// STVP reg   = [OP:4=0xA][M_REG:1=1][X  :3][CLR :3][Y   :3][FLG1:1=0][XY:1=1]
 // SHF  reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG1:1=1][DIR:1]
 //
+// A32  reg   = [OP:4=0xC][M_REG:1][DST:3][SRC1:3][SRC2:3][FLG2:2]
 // SYS  reg   = SYS doesn't have reg mode
 //
 // -------------------------- IMM MODE -------------------------------
@@ -93,7 +96,7 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
   for(*rc = 0; *rc < rom_count; (*rc)++) {
 
     u16 rsize = rom_size[*rc];
-    if (rsize >= MAX_ROM_SIZE) {
+    if (rsize >= MAX_ROM_SIZE - 1) {
       LOGE("your rom is too large (%hu) MAX_ROM_SIZE = %d", rsize, MAX_ROM_SIZE);
       return ERR_ROM_TO_LARGE;
     }
@@ -199,18 +202,53 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
           ram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1);
         } break;
 
+        case OP_STM: {
+          mram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1);
+        } break;
+
         case OP_STV: {
-          if (MODE == M_REG && FLG1) {            // FLG1 = 1: shift
+
+          u32 addr = 0;
+
+          if      (MODE == M_REG && FLG1) {            // FLG1 = 1: shift
             if      (SRC2 > 15) DST = 0;
             else if (ins  & 1 ) DST = SRC1 >> SRC2;
             else                DST = SRC1 << SRC2;
-          } else {
-            if(DST >= MAX_VRAM) {
-              LOGE("invalid write addr (0x%04X) vram pc=0x%04X", DST, *pc);
-              return ERR_INVALID_VRAM_ADDRESS;
-            }
-            vram[DST] = (MODE == M_IMM) ? IMM8 : SRC1;
+            break;
           }
+
+          else if (MODE == M_REG && ( ins & 1 ))
+            addr = (u32)SRC2 * SCREEN_W + DST; // DST = X, SRC1 = Y
+          else
+            addr = DST;
+
+          if(addr >= MAX_VRAM) {
+            LOGE("invalid write addr (0x%04X) vram pc=0x%04X", DST, *pc);
+            return ERR_INVALID_VRAM_ADDRESS;
+          }
+
+          vram[addr] = (MODE == M_IMM) ? IMM8 : SRC1;
+
+        } break;
+
+        case OP_A32: {
+          u8 d = DECODE_DST(ins)  & 6;       // force even register
+          u8 a = DECODE_SRC1(ins) & 6;
+          u8 b = DECODE_SRC2(ins) & 6;
+
+          u32 x = cpu[a] | (u32)cpu[a + 1] << 16;
+          u32 y = cpu[b] | (u32)cpu[b + 1] << 16;
+          u32 r = 0;
+
+          switch (FLG2) {
+            case 0: r = x + y;         break;
+            case 1: r = x - y;         break;
+            case 2: r = x * y;         break;
+            case 3: r = y ? x / y : 0; break;
+          }
+
+          cpu[d]     = r & 0xFFFF;           // low word
+          cpu[d + 1] = r >> 16;              // high word
         } break;
 
         case OP_SYS: {

@@ -1,9 +1,21 @@
+#include <string.h>
 #include <errno.h>
 #include <libgen.h>
+#include <math.h>
+#include <stdio.h>
 
 #define ARRLEN(arr) ( sizeof((arr)) / sizeof((arr)[0]) )
 
 #include "cpu.c"
+
+#define BOX    44                 // frame is BOX x BOX pixels
+#define FRAMES 32                 // frames per full turn
+#define RADIUS 21.5
+#define CODE   42                 // number of instructions, data starts here
+#define SCALE  5
+#define SIDE   (BOX * SCALE)
+#define PUT    ENCODE_REG2(OP_STV, R1, R3), ENCODE_IMM5(OP_ADD, R1, R1, 1)
+#define ORIGIN ((SCREEN_H - SIDE) / 2 * SCREEN_W + (SCREEN_W - SIDE) / 2)
 
 // read as LE
 static u16 read_rom(FILE *fp, u16 *rom, u16 max)
@@ -15,9 +27,78 @@ static u16 read_rom(FILE *fp, u16 *rom, u16 max)
   return n;
 }
 
+static double edge(const double *a, const double *b, double x, double y)
+{
+  return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+}
+
+static u16 pixel(double v[3][2], double x, double y)
+{
+  double area = edge(v[0], v[1], v[2][0], v[2][1]);
+  double r = edge(v[1], v[2], x, y) / area;
+  double g = edge(v[2], v[0], x, y) / area;
+  double b = edge(v[0], v[1], x, y) / area;
+  if (r < 0 || g < 0 || b < 0) return 0;
+  return RGB565((int)(r * 255), (int)(g * 255), (int)(b * 255));
+}
+
 int main(int argc, char **argv)
 {
 #if 0
+  // DO NOT DELETE THIS!!!!
+  u16 rom15[CODE + FRAMES * BOX * BOX];
+  const u16 code[CODE] = {
+    /*  0 */ ENCODE_IMM8(OP_LEA, R2, CODE - 1),      // R2 = first frame
+    /*  1 */ ENCODE_IMM8(OP_MOV, R6, FRAMES),
+    /*  2 */ ENCODE_IMM8(OP_MOV, R1, ORIGIN >> 8),   // R1 = VRAM address
+    /*  3 */ ENCODE_SHLI(        R1, R1, 8),
+    /*  4 */ ENCODE_IMM8(OP_MOV, R0, ORIGIN & 0xFF),
+    /*  5 */ ENCODE_REG3(OP_ADD, R1, R1, R0),
+    /*  6 */ ENCODE_IMM8(OP_MOV, R0, BOX),
+    /*  7 */ ENCODE_IMM8(OP_MOV, R5, BOX),
+    /*  8 */ ENCODE_IMM8(OP_MOV, R7, SCALE),          // repeat each row
+    /*  9 */ ENCODE_IMM8(OP_MOV, R4, BOX),
+    /* 10 */ ENCODE_LDP(         R3, R2),             // pixel from ROM
+    /* 11 */ PUT, PUT, PUT, PUT, PUT,                 // 11..20: SCALE times
+    /* 21 */ ENCODE_IMM5(OP_ADD, R2, R2, 1),
+    /* 22 */ ENCODE_SUBI(        R4, R4, 1),
+    /* 23 */ ENCODE_IMM8(OP_BNZ, R4, 14),             // to 10
+    /* 24 */ ENCODE_IMM5(OP_ADD, R1, R1, SCREEN_W - SIDE),
+    /* 25 */ ENCODE_SUBR(        R2, R2, R0),         // rewind source row
+    /* 26 */ ENCODE_SUBI(        R7, R7, 1),
+    /* 27 */ ENCODE_IMM8(OP_BNZ, R7, 19),             // to 9
+    /* 28 */ ENCODE_REG3(OP_ADD, R2, R2, R0),         // next source row
+    /* 29 */ ENCODE_SUBI(        R5, R5, 1),
+    /* 30 */ ENCODE_IMM8(OP_BNZ, R5, 23),             // to 8
+    /* 31 */ ENCODE_IMM8(OP_MOV, R4, 2),              // delay
+    /* 32 */ ENCODE_IMM8(OP_MOV, R5, 195),
+    /* 33 */ ENCODE_SHLI(        R5, R5, 8),
+    /* 34 */ ENCODE_SUBI(        R5, R5, 1),
+    /* 35 */ ENCODE_IMM8(OP_BNZ, R5, 2),              // to 34
+    /* 36 */ ENCODE_SUBI(        R4, R4, 1),
+    /* 37 */ ENCODE_IMM8(OP_BNZ, R4, 6),              // to 32
+    /* 38 */ ENCODE_SUBI(        R6, R6, 1),
+    /* 39 */ ENCODE_IMM8(OP_BIZ, R6, 1),              // to 41
+    /* 40 */ ENCODE_BWL(             -39),            // next frame (2)
+    /* 41 */ ENCODE_BWL(             -42),            // restart (0)
+  };
+
+  size_t n = 0;
+  for (; n < CODE; n++) rom15[n] = code[n];
+
+  for (int f = 0; f < FRAMES; f++) {
+    double v[3][2];
+    for (int k = 0; k < 3; k++) {
+      // y points down, so a growing angle turns clockwise
+      double a = 2 * acos(-1) * ((double)f / FRAMES + k / 3.0 - 0.25);
+      v[k][0] = BOX / 2.0 + RADIUS * cos(a);
+      v[k][1] = BOX / 2.0 + RADIUS * sin(a);
+    }
+    for (int y = 0; y < BOX; y++)
+      for (int x = 0; x < BOX; x++)
+        rom15[n++] = pixel(v, x + 0.5, y + 0.5);
+  }
+
   u16 rom14[] = {
     ENCODE_IMM8(OP_MOV, R0, DNUM),
     ENCODE_SYS(SINT),                  // R1 = first number
@@ -60,18 +141,17 @@ int main(int argc, char **argv)
     CH2('!','\n'), 0,
   };
 
-  // DO NOT DELETE THIS!!!!
   u16 rom12[] = {
       // setup
       ENCODE_IMM8(OP_MOV, R1,              0),   // R1 = first pixel in VRAM
-      ENCODE_IMM8(OP_MOV, R2, DECODE_HI(RED)),
+      ENCODE_IMM8(OP_MOV, R2, DECODE_HI(ARED)),
       ENCODE_SHLI(        R2, R2,          8),
-      ENCODE_IMM8(OP_MOV, R3, DECODE_LO(RED)),
+      ENCODE_IMM8(OP_MOV, R3, DECODE_LO(ARED)),
       ENCODE_REG3(OP_ADD, R2, R2,         R3),   // 0xF800
 
       // loop
       ENCODE_IMM8(OP_MOV, R4, 0),
-      ENCODE_IMM8(OP_MOV, R5, 80),
+      ENCODE_IMM8(OP_MOV, R5, SCREEN_W),
       ENCODE_LTH(R6, R4, R5),
       ENCODE_IMM8(OP_BIZ, R6, 4),
       ENCODE_REG2(OP_STV, R1, R2),        // vram[R1] = R2
@@ -82,10 +162,10 @@ int main(int argc, char **argv)
 
   u16 rom11[] = {
       ENCODE_IMM8(OP_MOV, R1, 0    ),    // R1 = first pixel in VRAM
-      ENCODE_IMM8(OP_MOV, R2, DECODE_HI(RED)),
+      ENCODE_IMM8(OP_MOV, R2, DECODE_HI(ARED)),
       ENCODE_SHLI(        R2, R2,   8),
-      ENCODE_IMM8(OP_MOV, R3, DECODE_LO(RED)),
-      ENCODE_REG3(OP_ADD, R2, R2,         R3),  // 0xF800
+      ENCODE_IMM8(OP_MOV, R3, DECODE_LO(ARED)),
+      ENCODE_REG3(OP_ADD, R2, R2,          R3),  // 0xF800
       ENCODE_REG2(OP_STV, R1, R2),       // vram[R1] = R3
   }; (void)rom11;
 
@@ -210,10 +290,10 @@ int main(int argc, char **argv)
 
 #define DUMP_ROM(rom) dump(#rom ".rom", rom, rom_size)
 
-  INIT_ROM(rom14);
-  DUMP_ROM(rom14);
+  INIT_ROM(rom15);
+  DUMP_ROM(rom15);
 
-  bool is_gui = !true;
+  bool is_gui = true;
 
   u16 *roms[]      = { rom      };
   u16 roms_size[]  = { rom_size };
@@ -244,7 +324,7 @@ int main(int argc, char **argv)
 
   u16 rom[MAX_ROM_SIZE] = { 0 };
 
-  u16 rom_size = read_rom(fp, rom, MAX_ROM_SIZE);
+  u16 rom_size = read_rom(fp, rom, MAX_ROM_SIZE - 1);
 
   u16 *roms[]     = { rom      };
   u16 roms_size[] = { rom_size };
