@@ -148,14 +148,16 @@ typedef enum {
 #define ENCODE_NQL(dst, src1, src2)  ( ENCODE_REG3(OP_NOT, dst, src1, src2) | 2 ) // 2 = NQL  flag
 #define ENCODE_LTH(dst, src1, src2)  ( ENCODE_REG3(OP_NOT, dst, src1, src2) | 3 ) // 3 = LTH  flag
 
-#define ENCODE_LDP(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 1 ) // 1 = LFP flag
+#define ENCODE_LDP(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 1 ) // 1 = LDP flag
 #define ENCODE_LDV(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 2 ) // 2 = LDV flag
 #define ENCODE_LDM(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 3 ) // 3 = LDM flag
 
 #define ENCODE_SHLR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 2 ) // 2 = SHLR flag
-#define ENCODE_SHRR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 3 ) // 3 = SHLI flag
-#define ENCODE_SHLI(dst, src1, imm4) ( OP_SYS << 12 | M_REG << 11 | ( (dst) << 8 | (src1) << 5 | ((imm4) & 0xF) << 1 | 0 ) )
-#define ENCODE_SHRI(dst, src1, imm4) ( OP_SYS << 12 | M_REG << 11 | ( (dst) << 8 | (src1) << 5 | ((imm4) & 0xF) << 1 | 1 ) )
+#define ENCODE_SHRR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 3 ) // 3 = SHRR flag
+#define ENCODE_SHLI(dst, src1, imm4) \
+  ( OP_SYS << 12 | M_REG << 11 | ( (dst) << 8 | (src1) << 5 | ((imm4) & 0xF) << 1 | 0 ) ) // 0 = SHLI flag
+#define ENCODE_SHRI(dst, src1, imm4) \
+  ( OP_SYS << 12 | M_REG << 11 | ( (dst) << 8 | (src1) << 5 | ((imm4) & 0xF) << 1 | 1 ) ) // 1 = SHRI flag
 
 #define ENCODE_BWL(off11)            ( OP_BWL << 12 | M_IMM << 11 | ((off11) & 0x7FF) )
 #define ENCODE_RET()                 ( ENCODE_REG1(OP_BWL, LR) )

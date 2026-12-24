@@ -21,17 +21,21 @@ int main(int argc, char **argv)
   u16 rom14[] = {
     ENCODE_IMM8(OP_MOV, R0, DNUM),
     ENCODE_SYS(SINT),                  // R1 = first number
+    ENCODE_IMM8(OP_BIZ, R0, 1),        // ok: skip exit
+    ENCODE_SYS(SEXT),                  // error: exit with status in R0
     ENCODE_REG2(OP_MOV, R2, R1),       // keep it in R2
-    ENCODE_IMM8(OP_MOV, R0, DNUM),     // reload, R0 was overwritten by status
+
+    ENCODE_IMM8(OP_MOV, R0, DNUM),
     ENCODE_SYS(SINT),                  // R1 = second number
+    ENCODE_IMM8(OP_BIZ, R0, 1),
+    ENCODE_SYS(SEXT),
     ENCODE_REG3(OP_ADD, R1, R2, R1),   // R1 = R2 + R1
+
     ENCODE_IMM8(OP_MOV, R0, DNUM),
     ENCODE_SYS(SDMP),
-
     ENCODE_IMM8(OP_MOV, R0, DCHR),
     ENCODE_IMM8(OP_MOV, R1, '\n'),
     ENCODE_SYS(SDMP),
-
     ENCODE_IMM8(OP_MOV, R0, 0),
     ENCODE_SYS(SEXT),
   };

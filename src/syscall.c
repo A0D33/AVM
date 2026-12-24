@@ -43,19 +43,20 @@ static u8 _SINT(void)
   }
 
   char line[32];
-  while (fgets(line, sizeof(line), stdin) != NULL) {
+  u16 status = 1, value = 0;          // default: EOF
+
+  if (fgets(line, sizeof(line), stdin) != NULL) {
     char *end;
     long v = strtol(line, &end, fmt == DHEX ? 16 : 10);
-    if (end == line || (*end != '\n' && *end != '\0')) continue;
-    if (v < 0 || v > 0xFFFF) continue;
+    bool ok = end != line && (*end == '\n' || *end == '\0')
+              && v >= 0 && v <= 0xFFFF;
 
-    avm.cpu[R0] = 0;
-    avm.cpu[R1] = (u16)v;
-    return 0;
+    status = ok ? 0 : 2;              // 2: invalid input
+    value  = ok ? (u16)v : 0;
   }
 
-  avm.cpu[R0] = 1;                     // EOF
-  avm.cpu[R1] = 0;
+  avm.cpu[R0] = status;
+  avm.cpu[R1] = value;
   return 0;
 }
 
