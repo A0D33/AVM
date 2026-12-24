@@ -1,0 +1,24 @@
+# AVM ( AOD33 VM :D )
+is a small 16-bit virtual machine written in C for learning CPU
+
+- Fixed-width 16-bit instructions, 8 registers
+- 128 KiB word-addressed memory
+- 80×48 VRAM ( for now ) with RGB565 color
+- Arithmetic, logic, shifts, branches, and function calls
+
+## Build
+```bash
+
+$ ./build.sh
+
+```
+
+## Usage
+```bash
+
+$ ./build/avm <rom-path.rom> [ --gui ]
+$ ./build/avm ./example/function.rom   # not a gui rom
+$ ./build/avm ./example/dot.rom --gui  # draw a red dot at  x:0 y:0
+$ ./build/avm ./example/line.rom --gui # draw a red horizontal line at x:0
+
+```
