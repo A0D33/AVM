@@ -46,7 +46,7 @@ int main(int argc, char **argv)
     CH2(' ','W'),
     CH2('o','r'),
     CH2('l','d'),
-    CH2('\n', 0),
+    CH2('!','\n'), 0,
   };
 
   // DO NOT DELETE THIS!!!!

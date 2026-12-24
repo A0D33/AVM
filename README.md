@@ -17,6 +17,7 @@ $ ./build.sh
 ```bash
 
 $ ./build/avm <rom-path.rom> [ --gui ]
+$ ./build/avm ./example/hello.rom      # print a "Hello, World!" string
 $ ./build/avm ./example/function.rom   # not a gui rom
 $ ./build/avm ./example/dot.rom --gui  # draw a red dot at  x:0 y:0
 $ ./build/avm ./example/line.rom --gui # draw a red horizontal line at x:0
