@@ -102,7 +102,7 @@ static u8 run_rom(u16 *rom, u16 rom_size, bool is_gui)
 {
 
   if (rom_size >= MAX_ROM_SIZE) {
-    LOGE("your rom is to large (%hu) MAX_ROM_SIZE = %d", rom_size, MAX_ROM_SIZE);
+    LOGE("your rom is too large (%hu) MAX_ROM_SIZE = %d", rom_size, MAX_ROM_SIZE);
     return ERR_ROM_TO_LARGE;
   }
 
@@ -150,9 +150,9 @@ static u8 run_rom(u16 *rom, u16 rom_size, bool is_gui)
             case 0: DST =      SRC1 + SRC2; break;
             case 1: DST =      SRC1 - SRC2; break;
             case 2: DST = (u32)SRC1 * SRC2; break;
-            // MOTE: iam not sure it would be better if just silent or crash
+            // NOTE: iam not sure it would be better if just silent or crash
             case 3: DST = SRC2 != 0 ? SRC1 / SRC2 : 0; break;
-            default: LOGE("invalid SUB flag (%d) pc=0x%04X", FLG2, *pc); return ERR_INVALID_SUB_FLAG;
+            default: LOGE("invalid ADD flag (%d) pc=0x%04X", FLG2, *pc); return ERR_INVALID_ADD_FLAG;
           }
         }
       } break;
@@ -190,12 +190,11 @@ static u8 run_rom(u16 *rom, u16 rom_size, bool is_gui)
       case OP_LDR: {    DST            = ram[(MODE == M_IMM) ? IMM5 : SRC1]; } break;
 
       case OP_STR: {
-        u16 addr = ((MODE == M_IMM) ? IMM8 : SRC1);
         if(DST >= MAX_DATA) {
           LOGE("invalid write addr (0x%04X) ram pc=0x%04X", DST, *pc);
           return ERR_INVALID_MEMORY_ADDRESS;
         }
-        ram[DST] = addr;
+        ram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1);
       } break;
 
       case OP_STV: {

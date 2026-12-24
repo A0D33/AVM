@@ -54,7 +54,7 @@ int main(int argc, char **argv)
       ENCODE_IMM8(OP_MOV, R2, HI(RED)),
       ENCODE_SHLI(        R2, R2,   8),
       ENCODE_IMM8(OP_MOV, R3, LO(RED)),
-      ENCODE_REG3(OP_ADD, R2, R2,  R3),   // 0x001F
+      ENCODE_REG3(OP_ADD, R2, R2,  R3),  // 0xF800
       ENCODE_REG2(OP_STV, R1, R2),       // vram[R1] = R3
   }; (void)rom11;
 
