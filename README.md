@@ -1,4 +1,4 @@
-# AVM ( AOD33 VM :D )
+# AVM ( A0D33 VM :D )
 is a small 16-bit virtual machine written in C for learning CPU
 
 - Fixed-width 16-bit instructions, 8 registers
