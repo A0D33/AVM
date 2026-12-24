@@ -1,20 +1,9 @@
 #include <errno.h>
 #include <libgen.h>
 
+#define ARRLEN(arr) ( sizeof((arr)) / sizeof((arr)[0]) )
+
 #include "cpu.c"
-
-static void dump(const char *dumpPath, const u16 *data, size_t count)
-{
-  FILE *fp = fopen(dumpPath, "wb");
-  if(fp == NULL) return;
-
-  for(size_t i = 0; i < count; i++) {
-    fputc(DECODE_LO(data[i]), fp);
-    fputc(DECODE_HI(data[i]), fp);
-  }
-
-  fclose(fp);
-}
 
 // read as LE
 static u16 read_rom(FILE *fp, u16 *rom, u16 max)
@@ -29,10 +18,28 @@ static u16 read_rom(FILE *fp, u16 *rom, u16 max)
 int main(int argc, char **argv)
 {
 #if 0
+  u16 rom14[] = {
+    ENCODE_IMM8(OP_MOV, R0, DNUM),
+    ENCODE_SYS(SINT),                  // R1 = first number
+    ENCODE_REG2(OP_MOV, R2, R1),       // keep it in R2
+    ENCODE_IMM8(OP_MOV, R0, DNUM),     // reload, R0 was overwritten by status
+    ENCODE_SYS(SINT),                  // R1 = second number
+    ENCODE_REG3(OP_ADD, R1, R2, R1),   // R1 = R2 + R1
+    ENCODE_IMM8(OP_MOV, R0, DNUM),
+    ENCODE_SYS(SDMP),
+
+    ENCODE_IMM8(OP_MOV, R0, DCHR),
+    ENCODE_IMM8(OP_MOV, R1, '\n'),
+    ENCODE_SYS(SDMP),
+
+    ENCODE_IMM8(OP_MOV, R0, 0),
+    ENCODE_SYS(SEXT),
+  };
+
   u16 rom13[] = {
     ENCODE_IMM8(OP_LEA, R2, 8),       // R2 = addr of string (index 9)
     ENCODE_IMM8(OP_MOV, R0, DCHR),
-    ENCODE_REG2(OP_LDR, R1, R2),      // R1 = *R2
+    ENCODE_LDP(         R1, R2),      // R1 = *R2
     ENCODE_IMM8(OP_BIZ, R1, 3),       // '\0' -> to 7
     ENCODE_SYS(SDMP),
     ENCODE_IMM5(OP_ADD, R2, R2, 1),
@@ -199,12 +206,15 @@ int main(int argc, char **argv)
 
 #define DUMP_ROM(rom) dump(#rom ".rom", rom, rom_size)
 
-  INIT_ROM(rom13);
-  DUMP_ROM(rom13);
+  INIT_ROM(rom14);
+  DUMP_ROM(rom14);
 
   bool is_gui = !true;
 
-  u8 err_code = run_rom(rom, rom_size, is_gui);
+  u16 *roms[]      = { rom      };
+  u16 roms_size[]  = { rom_size };
+
+  u8 err_code = run_rom(roms, roms_size, ARRLEN(roms_size), is_gui);
 
   LOGI("VM exiting with code %d", err_code);
 
@@ -229,8 +239,13 @@ int main(int argc, char **argv)
   }
 
   u16 rom[MAX_ROM_SIZE] = { 0 };
+
   u16 rom_size = read_rom(fp, rom, MAX_ROM_SIZE);
-  u8  err_code = run_rom (rom, rom_size, is_gui);
+
+  u16 *roms[]     = { rom      };
+  u16 roms_size[] = { rom_size };
+
+  u8 err_code = run_rom(roms, roms_size, ARRLEN(roms_size), is_gui);
 
   fclose(fp);
 

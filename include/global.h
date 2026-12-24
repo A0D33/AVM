@@ -13,28 +13,10 @@ typedef uint32_t u32;
 
 #define MAX_REGISTER 8
 
-// * * * * * * * * * * * * *
-// *                       *
-// *                       *
-// *                       *
-// *      DATA 120 KB      *
-// *        ( RWX )        *
-// *                       *
-// *                       *
-// *                       *
-// * * * * * * * * * * * * *
-// *                       *
-// *       ROM 8 KB        *
-// *        (R-X)          *
-// *                       *
-// * * * * * * * * * * * * *
-
-#define MAX_RAM           65536  // 128 KB
-#define MAX_ROM_SIZE      4096   // 8   KB
-#define START_ROM         (MAX_RAM - MAX_ROM_SIZE - 0x000000)
-#define MAX_DATA          (MAX_RAM - MAX_ROM_SIZE)
-#define START_DATA        0x0000
-#define END_DATA          (START_ROM - 0x0001)
+#define MAX_RAM           65536    // 64 KB
+#define MAX_ROM_SIZE      (MAX_RAM-1)
+#define MAX_ROM_COUNT     10
+#define START_ROM         0x000000
 
 #define SCREEN_W          (80) // 160
 #define SCREEN_H          (48) // 144
@@ -42,15 +24,24 @@ typedef uint32_t u32;
 #define INS_PER_FRAME     100000
 #define TARGET_FPS        60
 
+#define MAX_MRAM          MAX_RAM
+
 static struct {
   u16 cpu [MAX_REGISTER];
-  u16 ram [MAX_RAM     ];
-  u16 vram[MAX_VRAM    ];
-  u16 pc;
+
+  u16 rom [MAX_ROM_COUNT][MAX_ROM_SIZE];   // R-X
+  u16 ram [MAX_ROM_COUNT][   MAX_RAM  ];   // RWX
+
+  u16 vram[          MAX_VRAM         ];   // RW-
+  u16 mram[          MAX_MRAM         ];   // RW-
+
+  u8  rc;  // rom     counter
+  u16 pc;  // program counter
 } avm = { 0 };
 
 static_assert(MAX_RAM  - 1 <= UINT16_MAX,  "RAM bigger than 16 bit max");
 static_assert(MAX_VRAM - 1 <= UINT16_MAX, "VRAM bigger than 16 bit max");
+static_assert(MAX_MRAM - 1 <= UINT16_MAX, "MRAM bigger than 16 bit max");
 
 typedef enum {
   OP_BWL = 0x0,  // Branch with link
@@ -64,30 +55,35 @@ typedef enum {
   OP_LDR = 0x8,  // Load register ( Dereference )
   OP_BIZ = 0x9,  // Branch if     zero
   OP_STV = 0xA,  // store VRAM ( Video RAM )
+  OP_STM = 0xB,  // store MRAM ( Music RAM )
   // We still have 4 opcode left
   OP_SYS = 0xf,  // syscall
 } Opcode;
 
 typedef enum {
   ERR_OK = 0,
+  ERR_BREAKPOINT,
   ERR_UNEXPECTED_ERROR,
   ERR_INVALID_OPCODE,
-  ERR_INVALID_DMP_FORMAT,
   ERR_INVALID_SYS_NUMBER,
   ERR_INVALID_MODE,
+
+  ERR_INVALID_DMP_FORMAT,
   ERR_INVALID_ADD_FLAG,
   ERR_INVALID_AND_FLAG,
   ERR_INVALID_NOT_FLAG,
   ERR_INVALID_SYS_FLAG,
   ERR_INVALID_STV_FLAG,
   ERR_INVALID_BWL_FLAG,
+  ERR_INVALID_LDR_FLAG,
+
   ERR_INVALID_MEMORY_ADDRESS,
   ERR_INVALID_VRAM_ADDRESS,
   ERR_ROM_TO_LARGE,
 } Error;
 
 typedef enum {
-  SDMP, SBRK, SEXT,
+  SDMP, SBRK, SEXT, SINT, SLDR,
 } SYS_Number;
 
 typedef enum {
@@ -127,6 +123,8 @@ typedef enum {
 #define WHITE RGB565(255, 255, 255)
 #define BLACK RGB565(   0,  0,   0)
 
+#define ENCODE_SYS(sop)                ( OP_SYS << 12 | M_IMM << 11 | ((sop) & 0xFF) << 3 )
+
 #define ENCODE_IMM8(op, dst, imm8)       ( (op) << 12 | M_IMM << 11 | (dst) << 8 | (imm8) << 0)
 #define ENCODE_IMM5(op, dst, src1, imm5) ( (op) << 12 | M_IMM << 11 | (dst) << 8 | (src1) << 5 | (((imm5) << 0) & 0x1F))
 
@@ -150,14 +148,14 @@ typedef enum {
 #define ENCODE_NQL(dst, src1, src2)  ( ENCODE_REG3(OP_NOT, dst, src1, src2) | 2 ) // 2 = NQL  flag
 #define ENCODE_LTH(dst, src1, src2)  ( ENCODE_REG3(OP_NOT, dst, src1, src2) | 3 ) // 3 = LTH  flag
 
-#define ENCODE_SHLR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 2 )
-#define ENCODE_SHRR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 3 )
+#define ENCODE_LDP(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 1 ) // 1 = LFP flag
+#define ENCODE_LDV(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 2 ) // 2 = LDV flag
+#define ENCODE_LDM(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 3 ) // 3 = LDM flag
 
-#define ENCODE_SYS(sop)              ( OP_SYS << 12 | M_IMM << 11 | ((sop) & 0xFF) << 3 )
-#define ENCODE_SHLI(dst, src1, imm4) ( OP_SYS << 12 | M_REG << 11 | (dst) << 8 | (src1) << 5 | ((imm4) & 0xF) << 1 | 0 )
-#define ENCODE_SHRI(dst, src1, imm4) ( OP_SYS << 12 | M_REG << 11 | (dst) << 8 | (src1) << 5 | ((imm4) & 0xF) << 1 | 1 )
-
-#define DECODE_IMM4(ins)  ( ((ins) >> 1) & 0xF )
+#define ENCODE_SHLR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 2 ) // 2 = SHLR flag
+#define ENCODE_SHRR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 3 ) // 3 = SHLI flag
+#define ENCODE_SHLI(dst, src1, imm4) ( OP_SYS << 12 | M_REG << 11 | ( (dst) << 8 | (src1) << 5 | ((imm4) & 0xF) << 1 | 0 ) )
+#define ENCODE_SHRI(dst, src1, imm4) ( OP_SYS << 12 | M_REG << 11 | ( (dst) << 8 | (src1) << 5 | ((imm4) & 0xF) << 1 | 1 ) )
 
 #define ENCODE_BWL(off11)            ( OP_BWL << 12 | M_IMM << 11 | ((off11) & 0x7FF) )
 #define ENCODE_RET()                 ( ENCODE_REG1(OP_BWL, LR) )
@@ -171,6 +169,7 @@ typedef enum {
 #define DECODE_IMM8(ins)      ((  (ins) >> 0 ) & 0xFF )
 #define DECODE_IMM6(ins)      ((  (ins) >> 0 ) & 0x3F )
 #define DECODE_IMM5(ins)      ((  (ins) >> 0 ) & 0x1F )
+#define DECODE_IMM4(ins)      ((  (ins) >> 1 ) & 0x0F )
 #define DECODE_IMM3(ins)      (( ((ins) >> 2 ) & 0x07 ) + 1)   // imm3 1-8 not 0-7
 #define DECODE_DST(ins)       ((  (ins) >> 8 ) & 0x07 )
 #define DECODE_SRC1(ins)      ((  (ins) >> 5 ) & 0x07 )
@@ -183,8 +182,9 @@ typedef enum {
 #define OP          DECODE_OPCODE(ins)
 #define MODE        DECODE_MODE(ins)
 #define IMM8        DECODE_IMM8(ins)
-#define IMM3        DECODE_IMM3(ins)
 #define IMM5        DECODE_IMM5(ins)
+#define IMM4        DECODE_IMM4(ins)
+#define IMM3        DECODE_IMM3(ins)
 #define DST   (cpu[ DECODE_DST(ins)  ])
 #define SRC1  (cpu[ DECODE_SRC1(ins) ])
 #define SRC2  (cpu[ DECODE_SRC2(ins) ])
