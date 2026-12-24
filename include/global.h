@@ -53,19 +53,19 @@ static_assert(MAX_RAM  - 1 <= UINT16_MAX,  "RAM bigger than 16 bit max");
 static_assert(MAX_VRAM - 1 <= UINT16_MAX, "VRAM bigger than 16 bit max");
 
 typedef enum {
-  OP_BWL = 0x0,
+  OP_BWL = 0x0,  // Branch with link
   OP_MOV = 0x1,
   OP_ADD = 0x2,
   OP_NOT = 0x3,
   OP_AND = 0x4,
-  OP_BNZ = 0x5,
-  OP_STR = 0x6,
-  OP_LEA = 0x7,
-  OP_LDR = 0x8,
-  OP_BIZ = 0x9,
-  OP_STV = 0xA,
+  OP_BNZ = 0x5,  // Branch if not zero
+  OP_STR = 0x6,  // store RAM
+  OP_LEA = 0x7,  // Load effective address ( Pointer )
+  OP_LDR = 0x8,  // Load register ( Dereference )
+  OP_BIZ = 0x9,  // Branch if     zero
+  OP_STV = 0xA,  // store VRAM ( Video RAM )
   // We still have 4 opcode left
-  OP_SYS = 0xf,
+  OP_SYS = 0xf,  // syscall
 } Opcode;
 
 typedef enum {
@@ -104,8 +104,14 @@ typedef enum {
   M_IMM, M_REG,
 } Mode;
 
-#define HI(c) ( ((c) >> 8) & 0xFF )
-#define LO(c) ( ((c) >> 0) & 0xFF )
+#define ENCODE_HI(c)  ( ((c) & 0xFF) << 8 )
+#define ENCODE_LO(c)  ( ((c) & 0xFF) << 0 )
+
+#define DECODE_HI(c) ( ((c) >> 8) & 0xFF )
+#define DECODE_LO(c) ( ((c) >> 0) & 0xFF )
+
+#define CH2(a, b)  ( ENCODE_LO((a)) | ENCODE_HI((b)) )   // a = LO, b = HI
+
 
 #define RGB565(r, g, b) ( (((r) >> 3 ) << 11) | (((g) >> 2 ) << 5) | ((b) >> 3 ))
 

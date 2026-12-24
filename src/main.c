@@ -9,8 +9,8 @@ static void dump(const char *dumpPath, const u16 *data, size_t count)
   if(fp == NULL) return;
 
   for(size_t i = 0; i < count; i++) {
-    fputc(LO(data[i]), fp);
-    fputc(HI(data[i]), fp);
+    fputc(DECODE_LO(data[i]), fp);
+    fputc(DECODE_HI(data[i]), fp);
   }
 
   fclose(fp);
@@ -29,14 +29,34 @@ static u16 read_rom(FILE *fp, u16 *rom, u16 max)
 int main(int argc, char **argv)
 {
 #if 0
+  u16 rom13[] = {
+    ENCODE_IMM8(OP_LEA, R2, 8),       // R2 = addr of string (index 9)
+    ENCODE_IMM8(OP_MOV, R0, DCHR),
+    ENCODE_REG2(OP_LDR, R1, R2),      // R1 = *R2
+    ENCODE_IMM8(OP_BIZ, R1, 3),       // '\0' -> to 7
+    ENCODE_SYS(SDMP),
+    ENCODE_IMM5(OP_ADD, R2, R2, 1),
+    ENCODE_BWL(-5),                   // goto 2
+    ENCODE_IMM8(OP_MOV, R0, 0),
+    ENCODE_SYS(SEXT),
+
+    CH2('H','e'),
+    CH2('l','l'),
+    CH2('o',','),
+    CH2(' ','W'),
+    CH2('o','r'),
+    CH2('l','d'),
+    CH2('\n', 0),
+  };
+
   // DO NOT DELETE THIS!!!!
   u16 rom12[] = {
       // setup
-      ENCODE_IMM8(OP_MOV, R1,       0),   // R1 = first pixel in VRAM
-      ENCODE_IMM8(OP_MOV, R2, HI(RED)),
-      ENCODE_SHLI(        R2, R2,   8),
-      ENCODE_IMM8(OP_MOV, R3, LO(RED)),
-      ENCODE_REG3(OP_ADD, R2, R2,  R3),   // 0xF800
+      ENCODE_IMM8(OP_MOV, R1,              0),   // R1 = first pixel in VRAM
+      ENCODE_IMM8(OP_MOV, R2, DECODE_HI(RED)),
+      ENCODE_SHLI(        R2, R2,          8),
+      ENCODE_IMM8(OP_MOV, R3, DECODE_LO(RED)),
+      ENCODE_REG3(OP_ADD, R2, R2,         R3),   // 0xF800
 
       // loop
       ENCODE_IMM8(OP_MOV, R4, 0),
@@ -51,10 +71,10 @@ int main(int argc, char **argv)
 
   u16 rom11[] = {
       ENCODE_IMM8(OP_MOV, R1, 0    ),    // R1 = first pixel in VRAM
-      ENCODE_IMM8(OP_MOV, R2, HI(RED)),
+      ENCODE_IMM8(OP_MOV, R2, DECODE_HI(RED)),
       ENCODE_SHLI(        R2, R2,   8),
-      ENCODE_IMM8(OP_MOV, R3, LO(RED)),
-      ENCODE_REG3(OP_ADD, R2, R2,  R3),  // 0xF800
+      ENCODE_IMM8(OP_MOV, R3, DECODE_LO(RED)),
+      ENCODE_REG3(OP_ADD, R2, R2,         R3),  // 0xF800
       ENCODE_REG2(OP_STV, R1, R2),       // vram[R1] = R3
   }; (void)rom11;
 
@@ -62,14 +82,14 @@ int main(int argc, char **argv)
     ENCODE_IMM8(OP_MOV, R0,     DNUM),
     ENCODE_IMM8(OP_NOT, R1,     0x0),  // MAX_U16 = 65535
     ENCODE_SYS(SDMP),
-    ENCODE_BWL(                0x7),
+    ENCODE_BWL(                 0x7),
 
     ENCODE_IMM8(OP_NOT, R1,     0x0),
 
     ENCODE_IMM8(OP_MOV, R0,     DNUM),
     ENCODE_IMM8(OP_MOV, R1,     0xFF),  // MAX_U8 = 255
     ENCODE_SYS(SDMP),
-    ENCODE_BWL(                0x2),
+    ENCODE_BWL(                 0x2),
     ENCODE_IMM8(OP_MOV, R0,     0x0),
     ENCODE_SYS(SEXT),
 
@@ -179,12 +199,12 @@ int main(int argc, char **argv)
 
 #define DUMP_ROM(rom) dump(#rom ".rom", rom, rom_size)
 
-  INIT_ROM(rom11);
-  DUMP_ROM(rom11);
+  INIT_ROM(rom13);
+  DUMP_ROM(rom13);
 
-  bool always_display = true;
+  bool is_gui = !true;
 
-  u8 err_code = run_rom(rom, rom_size, always_display);
+  u8 err_code = run_rom(rom, rom_size, is_gui);
 
   LOGI("VM exiting with code %d", err_code);
 
