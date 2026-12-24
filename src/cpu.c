@@ -74,7 +74,10 @@ static u8 sdmp(void)
   switch(arg0) {
     case DNUM: printf("%d", arg1);                             break;
     case DHEX: printf("0x%02X", arg1);                         break;
-    case DCHR: printf("%.*s",  (int)sizeof(arg1), (u8*)&arg1); break;
+    case DCHR: {
+      char c[2] = { DECODE_LO(arg1), DECODE_HI(arg1) };
+      printf("%.*s", 2, c);
+    } break;
     default: {
       LOGE("invalid DMP format (0x%02X) pc=0x%04X", arg0, avm.pc);
       return ERR_INVALID_DMP_FORMAT;
