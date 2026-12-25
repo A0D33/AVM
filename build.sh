@@ -21,7 +21,7 @@ if [[ "$TARGET_OS" = "Android" ]]; then
   ANDROID_API=29
   CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android$ANDROID_API-clang"
   NATIVE_GLUE="$ANDROID_NDK_HOME/sources/android/native_app_glue/"
-  CFLAGS+=( -fPIC -Iraylib/src )
+  CFLAGS+=( -fPIC -Iraylib/src -I$NATIVE_GLUE )
   LDFLAGS+=(
     -fPIC -shared -llog -landroid -lGLESv2 -lEGL -lm
     -Wl,--no-undefined -Wl,--wrap=fopen $NATIVE_GLUE/android_native_app_glue.o

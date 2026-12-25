@@ -3,8 +3,6 @@
 
 #include "global.h"
 
-#define WINDOW_SCALE 2          // 240x320 -> 480x640
-
 static Texture2D screen = { 0 };
 
 static void monitor_close(void)

@@ -4,6 +4,12 @@
 #include <math.h>
 #include <stdio.h>
 
+#ifdef __ANDROID__
+#include <limits.h>
+#include <android_native_app_glue.h>
+struct android_app *GetAndroidApp(void);
+#endif // __ANDROID__
+
 #define ARRLEN(arr) ( sizeof((arr)) / sizeof((arr)[0]) )
 
 #include "cpu.c"
@@ -83,6 +89,7 @@ int main(int argc, char **argv)
     /* 41 */ ENCODE_BWL(             -42),            // restart (0)
   };
 
+  // Video
   size_t n = 0;
   for (; n < CODE; n++) rom15[n] = code[n];
 
@@ -306,6 +313,51 @@ int main(int argc, char **argv)
 
 #else
 
+#ifdef __ANDROID__
+
+  struct android_app *app = GetAndroidApp();
+
+  const char *external_files_dir = app->activity->externalDataPath;
+  const char *internal_files_dir = app->activity->internalDataPath;
+  const char rom_path[PATH_MAX] = { 0 };
+  snprintf((char*)rom_path, sizeof(rom_path), "%s/game.rom", external_files_dir);
+
+  FILE *fp = fopen(rom_path, "rb");
+  if(fp == NULL) {
+
+    const int WIDTH  = SCREEN_W;
+    const int HEIGHT = SCREEN_H;
+    InitWindow(WIDTH, HEIGHT, "AVM");
+    SetTargetFPS(TARGET_FPS);
+
+    while(!WindowShouldClose()) {
+      BeginDrawing();
+        ClearBackground(BLACK);
+        DrawText("Rom with name \"game.rom\" not found :(",
+            WIDTH/8.5, HEIGHT/2.0, 10, WHITE);
+      EndDrawing();
+    }
+
+    CloseWindow();
+  }
+
+  u16 rom_data[MAX_ROM_SIZE] = { 0 };
+  u16 rom_size  = read_rom(fp, rom_data, MAX_ROM_SIZE - 1);
+  u16 rom_count = 1;
+  bool is_gui = true;
+  u16 *roms_data[MAX_ROM_COUNT] = { rom_data };
+  u16 roms_size[MAX_ROM_COUNT] = { rom_size };
+  u8 err_code = run_rom(roms_data, roms_size, rom_count, is_gui);
+
+  LOGI("VM exiting with code %d", err_code);
+
+  (void)argc;
+  (void)argv;
+  (void)dump;
+  (void)pixel;
+  (void)internal_files_dir;
+
+#else
   const char *program_name = basename(argv[0]);
 
   if(argc < 2) {
@@ -330,10 +382,13 @@ int main(int argc, char **argv)
   u16 roms_size[] = { rom_size };
 
   u8 err_code = run_rom(roms, roms_size, ARRLEN(roms_size), is_gui);
+  LOGI("VM exiting with code %d", err_code);
 
   fclose(fp);
 
   // for (u8 r = 0; r < 5; ++r) LOGI("R%d = %d", r, cpu[r]);
   return err_code;
+
+#endif // __ANDROID__
 #endif // 0
 }

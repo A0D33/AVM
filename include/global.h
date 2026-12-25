@@ -23,6 +23,7 @@ typedef uint32_t u32;
 #define MAX_VRAM          (SCREEN_W * SCREEN_H)
 #define INS_PER_FRAME     100000
 #define TARGET_FPS        60
+#define WINDOW_SCALE      2          // 240x320 -> 480x640
 
 #define MAX_MRAM          MAX_RAM
 
@@ -122,6 +123,7 @@ typedef enum {
 //         SHLI Rx, Rx, 8
 //         MOV  Ry, LO(color)
 //         ADD  Rx, Rx, Ry     // skip if LO(color) == 0
+// NOTE: namespaced with A so its not collide with raylib color
 #define ARED   RGB565(255,   0,   0)
 #define AGREEN RGB565(  0, 255,   0)
 #define ABLUE  RGB565(  0,   0, 255)
