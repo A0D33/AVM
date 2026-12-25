@@ -29,21 +29,17 @@
 // LEA  reg   = [OP:4=0x7][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
 // LDR  reg   = [OP:4=0x8][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG2:2=0]
 // LDP  reg   = [OP:4=0x8][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG2:2=1]
-// LDV  reg   = [OP:4=0x8][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG2:2=2]
+// LDV  reg   = [OP:4=0x8][M_REG:1=1][VC :3][SRC1:3][SRC2:3][FLG2:2=2]
 // LDM  reg   = [OP:4=0x8][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG2:2=3]
 // BIZ  reg   = [OP:4=0x9][M_REG:1=1][DST:3][         PAD:8          ]
 //
-// STV  reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG1:1=0][XY:0=0]
-// STVP reg   = [OP:4=0xA][M_REG:1=1][X  :3][CLR :3][Y   :3][FLG1:1=0][XY:1=1]
-// SHF  reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG1:1=1][DIR:1]
+// STV  reg   = [OP:4=0xA][M_REG:1=1][VC :3][SRC1:3][SRC2:3][FLG2:2=0]
+// STVP reg   = [OP:4=0xA][M_REG:1=1][X  :3][CLR :3][Y   :3][FLG2:2=1]
+// SHFL reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=2]
+// SHFR reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=3]
+//
 // STM  reg   = [OP:4=0xB][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
-//
-// ADD32 reg  = [OP:4=0xC][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=0]
-// SUB32 reg  = [OP:4=0xC][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=1]
-// MUL32 reg  = [OP:4=0xC][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=2]
-// DIV32 reg  = [OP:4=0xC][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=3]
-//
-// SYS   reg  = [OP:4=0xF][M_REG:1=1][SSR:3][        PAD :8          ]  // SSR = SYS mumber register
+// SYS  reg   = [OP:4=0xF][M_REG:1=1][SSR:3][        PAD :8          ]  // SSR = SYS mumber register
 //
 // -------------------------- IMM MODE -------------------------------
 // BWL  off11 = [OP:4=0x0][M_IMM:1=0][          off11:11             ]
@@ -56,9 +52,8 @@
 // LEA  imm8  = [OP:4=0x7][M_IMM:1=0][DST:3][        imm8:8          ]
 // LDR  imm5  = [OP:4=0x8][M_IMM:1=0][DST:3][SRC1:3][     imm5:5     ]
 // BIZ  imm8  = [OP:4=0x9][M_IMM:1=0][CND:3][        imm8:8          ]
-// STV  imm8  = [OP:4=0xA][M_IMM:1=0][DST:3][        imm8:8          ]
+// STV  imm5  = [OP:4=0xA][M_IMM:1=0][DST:3][VC  :3][     imm5:5     ]
 // STM  imm8  = [OP:4=0xB][M_IMM:1=0][DST:3][        imm8:8          ]
-// ADD32i imm3 = [OP:4=0xC][M_IMM:1=0][DST:3][SRC1:3][imm3:3][FLG2:2=0] // TODO
 //
 // SYS  imm8  = [OP:4=0xf][M_IMM:1=0][PAD:3][        imm8:8          ]
 // SHFL imm4  = [OP:4=0xf][M_REG:1=1][DST:3][SRC1:3][  imm4:4 ][DiR:1=0]
@@ -104,7 +99,7 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
     memcpy(avm.rom[b], rom_data[b], rom_size[b] * sizeof(u16));
   }
 
-  u16 *vram = avm.vram;
+  u16 *vram = &avm.vram[0][0];
   u16 *mram = avm.mram;
   u16 *cpu  = avm.cpu;
 
@@ -141,7 +136,7 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
 
       case OP_MOV: { DST = (MODE == M_IMM) ? IMM8 : SRC1; } break;
 
-      case OP_AL8: {
+      case OP_ALU: {
         if(MODE == M_IMM) { DST = SRC1 + IMM5; }
         else              {
           switch(FLG2) {
@@ -189,63 +184,68 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
         if(MODE == M_IMM) { DST = ram[IMM5]; }
         else              {
           switch(FLG2) {
-            case 0: DST = ram [SRC1]; break;
-            case 1: DST = rom [SRC1]; break;
-            case 2: DST = vram[SRC1]; break;
-            case 3: DST = mram[SRC1]; break;
+            case 0: if(SRC1 >= MAX_RAM_SIZE ) goto invalid_read_mem;
+                    else                      DST = ram[SRC1];  break;
+            case 1: if(SRC1 >= MAX_ROM_SIZE ) goto invalid_read_mem;
+                    else                      DST = rom[SRC1];  break;
+            case 3: if(SRC1 >= MAX_MRAM_SIZE) goto invalid_read_mem;
+                    else                      DST = mram[SRC1]; break;
+
+            case 2: {
+              u16 vc = DST;
+              u32 i  = (u32)vc * MAX_VRAM_SIZE + SRC2;
+              if (vc >= MAX_VRAM_COUNT || i >= (u32)MAX_VRAM_COUNT * MAX_VRAM_SIZE)
+                goto invalid_read_mem;
+              cpu[DECODE_SRC1(ins)] = vram[i];
+            } break;
+
+
             default: LOGE("invalid NOT flag (%d) pc=0x%04X", FLG2, *pc); return ERR_INVALID_LDR_FLAG;
             }
           }
         } break;
 
-      case OP_STR: {  ram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1); } break;
-      case OP_STM: { mram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1); } break;
+      case OP_STR: {
+        if(DST >= MAX_ROM_SIZE) goto invalid_write_mem;
+        else                    ram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1);
+      } break;
+
+      case OP_STM: {
+        if(DST >= MAX_MRAM_SIZE) goto invalid_write_mem;
+        else                     mram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1);
+      } break;
 
       case OP_STV: {
-
-        u32 addr = 0;
-
-        if(MODE == M_REG && FLG1) {            // FLG1 = 1: shift
-          if      (SRC2 > 15) DST = 0;
-          else if (ins  & 1 ) DST = SRC1 >> SRC2;
-          else                DST = SRC1 << SRC2;
-          break;
+        if (MODE == M_REG && (FLG2 & 2)) {           // 2 = SHFL, 3 = SHFR
+          u16 n = SRC2;
+          if (n > 15)       DST = 0;
+          else if (ins & 1) DST = SRC1 >> n;
+          else              DST = SRC1 << n;
+          break;                                     // leaves switch(OP)
         }
 
-        else if (MODE == M_REG && ( ins & 1 )) addr = (u32)SRC2 * SCREEN_W + DST; // DST = X, SRC1 = Y
-        else                                   addr = DST;
+        u32 i;                                       // index into whole screen
+        u16 color;
 
-        if(addr >= MAX_VRAM) {
-          LOGE("invalid write addr (0x%04X) vram pc=0x%04X", DST, *pc);
-          return ERR_INVALID_VRAM_ADDRESS;
+        if (MODE == M_REG && FLG2 == 1) {            // STVP: X, CLR, Y
+          if (DST >= SCREEN_W || SRC2 >= SCREEN_H) goto invalid_write_mem;
+          i     = (u32)SRC2 * SCREEN_W + DST;
+          color = SRC1;
+        } else {                                     // STV
+          u16 vc   = (MODE == M_IMM) ? SRC1 : DST;
+          u16 addr = (MODE == M_IMM) ? DST  : SRC1;
+
+          i     = (u32)vc * MAX_VRAM_SIZE + addr;    // addr may cross into next bank
+          color = (MODE == M_IMM) ? IMM5 : SRC2;
+
+          if (vc >= MAX_VRAM_COUNT || i >= (u32)MAX_VRAM_COUNT * MAX_VRAM_SIZE)
+            goto invalid_write_mem;
         }
 
-        vram[addr] = (MODE == M_IMM) ? IMM8 : SRC1;
+        vram[i] = color;
+        break;
 
-      } break;
-
-      case OP_A32: {
-        if(MODE == M_IMM) { assert(false && "TODO: ALU 32 MODE IMM is not implemeted yet"); }
-        else              {
-          u8 d = DECODE_DST(ins)  & 6;       // force even register
-          u8 a = DECODE_SRC1(ins) & 6;
-          u8 b = DECODE_SRC2(ins) & 6;
-
-          u32 x = cpu[a] | (u32)cpu[a + 1] << 16;
-          u32 y = cpu[b] | (u32)cpu[b + 1] << 16;
-          u32 r = 0;
-
-          switch (FLG2) {
-            case 0: r = x + y;         break;
-            case 1: r = x - y;         break;
-            case 2: r = x * y;         break;
-            case 3: r = y ? x / y : 0; break;
-          }
-
-          cpu[d]     = r & 0xFFFF;           // low word
-          cpu[d + 1] = r >> 16;              // high word
-        }
-      } break;
+      }
 
       case OP_SYS: {
         u8 SYSNUM = -1;
@@ -276,11 +276,19 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
     }
   }
 
-    if( is_gui ) {
-      while( true ) {
-        if(++counter >= INS_PER_FRAME) { display(); counter = 0; }
-      }
+  if( is_gui ) {
+    while( true ) {
+      if(++counter >= INS_PER_FRAME) { display(); counter = 0; }
     }
+  }
 
   return ERR_OK;
+
+invalid_write_mem:
+    LOGE("invalid write memori pc=0x%04X", *pc);
+    return ERR_INVALID_MEMORY_ADDRESS;
+
+invalid_read_mem:
+    LOGE("invalid read memori pc=0x%04X", *pc);
+    return ERR_INVALID_MEMORY_ADDRESS;
 }

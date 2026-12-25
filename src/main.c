@@ -14,13 +14,13 @@ struct android_app *GetAndroidApp(void);
 
 #include "cpu.c"
 
-#define BOX    44                 // frame is BOX x BOX pixels
-#define FRAMES 32                 // frames per full turn
-#define RADIUS 21.5
-#define CODE   42                 // number of instructions, data starts here
+#define BOX    44    // frame is BOX x BOX pixels
+#define FRAMES 32    // frames per full turn
+#define RADIUS 21.5  //
+#define CODE   48    // number of instructions, data starts here
 #define SCALE  5
 #define SIDE   (BOX * SCALE)
-#define PUT    ENCODE_REG2(OP_STV, R1, R3), ENCODE_ADDI(R1, R1, 1)
+#define PUT    ENCODE_REG3(OP_STV, R0, R1, R3), ENCODE_ADDI(R1, R1, 1)
 #define ORIGIN ((SCREEN_H - SIDE) / 2 * SCREEN_W + (SCREEN_W - SIDE) / 2)
 
 // read as LE
@@ -41,9 +41,9 @@ static double edge(const double *a, const double *b, double x, double y)
 static u16 pixel(double v[3][2], double x, double y)
 {
   double area = edge(v[0], v[1], v[2][0], v[2][1]);
-  double r = edge(v[1], v[2], x, y) / area;
-  double g = edge(v[2], v[0], x, y) / area;
-  double b = edge(v[0], v[1], x, y) / area;
+  double r    = edge(v[1], v[2], x, y) / area;
+  double g    = edge(v[2], v[0], x, y) / area;
+  double b    = edge(v[0], v[1], x, y) / area;
   if (r < 0 || g < 0 || b < 0) return 0;
   return RGB565((int)(r * 255), (int)(g * 255), (int)(b * 255));
 }
@@ -73,7 +73,9 @@ int main(int argc, char **argv)
     ENCODE_SYS(SEXT),
   }; (void)rom16;
 
-  u16 rom15[CODE + FRAMES * BOX * BOX];
+  u16 triangle32[CODE + FRAMES * BOX * BOX] = { 0 };
+  u16 triangle16[CODE + FRAMES * BOX * BOX] = { 0 };
+
   const u16 code[CODE] = {
     /*  0 */ ENCODE_IMM8(OP_LEA, R2, CODE - 1),      // R2 = first frame
     /*  1 */ ENCODE_IMM8(OP_MOV, R6, FRAMES),
@@ -81,7 +83,7 @@ int main(int argc, char **argv)
     /*  3 */ ENCODE_SHLI(        R1, R1, 8),
     /*  4 */ ENCODE_IMM8(OP_MOV, R0, ORIGIN & 0xFF),
     /*  5 */ ENCODE_ADDR(        R1, R1, R0),
-    /*  6 */ ENCODE_IMM8(OP_MOV, R0, BOX),
+    /*  6 */ ENCODE_IMM8(OP_MOV, R0, 0),
     /*  7 */ ENCODE_IMM8(OP_MOV, R5, BOX),
     /*  8 */ ENCODE_IMM8(OP_MOV, R7, SCALE),          // repeat each row
     /*  9 */ ENCODE_IMM8(OP_MOV, R4, BOX),
@@ -91,28 +93,30 @@ int main(int argc, char **argv)
     /* 22 */ ENCODE_SUBI(        R4, R4, 1),
     /* 23 */ ENCODE_IMM8(OP_BNZ, R4, 14),             // to 10
     /* 24 */ ENCODE_ADDI(        R1, R1, SCREEN_W - SIDE),
-    /* 25 */ ENCODE_SUBR(        R2, R2, R0),         // rewind source row
-    /* 26 */ ENCODE_SUBI(        R7, R7, 1),
-    /* 27 */ ENCODE_IMM8(OP_BNZ, R7, 19),             // to 9
-    /* 28 */ ENCODE_ADDR(        R2, R2, R0),         // next source row
-    /* 29 */ ENCODE_SUBI(        R5, R5, 1),
-    /* 30 */ ENCODE_IMM8(OP_BNZ, R5, 23),             // to 8
-    /* 31 */ ENCODE_IMM8(OP_MOV, R4, 2),              // delay
-    /* 32 */ ENCODE_IMM8(OP_MOV, R5, 195),
-    /* 33 */ ENCODE_SHLI(        R5, R5, 8),
-    /* 34 */ ENCODE_SUBI(        R5, R5, 1),
-    /* 35 */ ENCODE_IMM8(OP_BNZ, R5, 2),              // to 34
-    /* 36 */ ENCODE_SUBI(        R4, R4, 1),
-    /* 37 */ ENCODE_IMM8(OP_BNZ, R4, 6),              // to 32
-    /* 38 */ ENCODE_SUBI(        R6, R6, 1),
-    /* 39 */ ENCODE_IMM8(OP_BIZ, R6, 1),              // to 41
-    /* 40 */ ENCODE_BWL(             -39),            // next frame (2)
-    /* 41 */ ENCODE_BWL(             -42),            // restart (0)
-  };
+    /* 25 */ ENCODE_SUBI(R2, R2, 8), ENCODE_SUBI(R2, R2, 8),   // rewind 44
+    /* 26 */ ENCODE_SUBI(R2, R2, 8), ENCODE_SUBI(R2, R2, 8),
+    /* 27 */ ENCODE_SUBI(R2, R2, 8), ENCODE_SUBI(R2, R2, 4),
+    /* 28 */ ENCODE_SUBI(R7, R7, 1),
+    /* 29 */ ENCODE_IMM8(OP_BNZ, R7, 24),                      // to 9
+    /* 30 */ ENCODE_ADDI(R2, R2, 22), ENCODE_ADDI(R2, R2, 22), // next row
+    /* 31 */ ENCODE_SUBI(R5, R5, 1),
+    /* 32 */ ENCODE_IMM8(OP_BNZ, R5, 29),                      // to 8
+    /* 33 */ ENCODE_IMM8(OP_MOV, R4, 2),                       // delay
+    /* 34 */ ENCODE_IMM8(OP_MOV, R5, 195),
+    /* 35 */ ENCODE_SHLI(R5, R5, 8),
+    /* 36 */ ENCODE_SUBI(R5, R5, 1),
+    /* 37 */ ENCODE_IMM8(OP_BNZ, R5, 2),
+    /* 38 */ ENCODE_SUBI(R4, R4, 1),
+    /* 39 */ ENCODE_IMM8(OP_BNZ, R4, 6),
+    /* 40 */ ENCODE_SUBI(R6, R6, 1),
+    /* 41 */ ENCODE_IMM8(OP_BIZ, R6, 1),
+    /* 42 */ ENCODE_BWL(-45),                                  // next frame (2)
+    /* 43 */ ENCODE_BWL(-48),
+  }; (void)triangle32; (void)triangle16;
 
   // Video
   size_t n = 0;
-  for (; n < CODE; n++) rom15[n] = code[n];
+  for (; n < CODE; n++) triangle32[n] = code[n];
 
   for (int f = 0; f < FRAMES; f++) {
     double v[3][2];
@@ -124,7 +128,7 @@ int main(int argc, char **argv)
     }
     for (int y = 0; y < BOX; y++)
       for (int x = 0; x < BOX; x++)
-        rom15[n++] = pixel(v, x + 0.5, y + 0.5);
+        triangle32[n++] = pixel(v, x + 0.5, y + 0.5);
   }
 
   u16 rom14[] = {
@@ -149,7 +153,7 @@ int main(int argc, char **argv)
     ENCODE_SYS(SEXT),
   }; (void)rom14;
 
-  u16 rom13[] = {
+  u16 hello[] = {
     ENCODE_IMM8(OP_LEA, R2, 8),       // R2 = addr of string (index 9)
     ENCODE_IMM8(OP_MOV, R0, DCHR),
     ENCODE_LDP(         R1, R2),      // R1 = *R2
@@ -167,37 +171,40 @@ int main(int argc, char **argv)
     CH2('o','r'),
     CH2('l','d'),
     CH2('!','\n'), 0,
-  }; (void)rom13;
+  }; (void)hello;
 
-  u16 rom12[] = {
+  u16 line[] = {
     // setup
-    ENCODE_IMM8(OP_LEA, R0, 11+0),
+    ENCODE_IMM8(OP_LEA, R0, 12+0),
     ENCODE_IMM8(OP_MOV, R1, 0   ),   // R1 = first pixel in VRAM
     ENCODE_LDP(         R2, R0  ),
+    ENCODE_IMM8(OP_MOV, R3, 0   ),
 
     // loop
     ENCODE_IMM8(OP_MOV, R4, 0),
     ENCODE_IMM8(OP_MOV, R5, SCREEN_W),
-    ENCODE_LTH(R6, R4, R5),
+    ENCODE_LTH(         R6, R4, R5),
     ENCODE_IMM8(OP_BIZ, R6, 4),
-    ENCODE_REG2(OP_STV, R1, R2),        // vram[R1] = R2
+    ENCODE_REG3(OP_STV, R3, R1, R2),    // vram[R3][R1] = R2
     ENCODE_ADDI(        R1, R1, 1),     // R1++
     ENCODE_ADDI(        R4, R4, 1),     // R4++
     ENCODE_BWL(                -6),
     ENCODE_BWL(                -1),
 
     ARED, AGREEN, ABLUE,
-  }; (void)rom12;
+  }; (void)line;
 
-  u16 rom11[] = {
-    ENCODE_IMM8(OP_LEA, R0, 4+0),  // R0 = address of array of color
+  u16 dot[] = {
+    ENCODE_IMM8(OP_LEA, R0, 5+0),  // R0 = address of array of color
     ENCODE_IMM8(OP_MOV, R1, 0),
     ENCODE_LDP(         R2, R0),
-    ENCODE_REG2(OP_STV, R1, R2),
-    ENCODE_BWL(             -1),  // back to STV
+    ENCODE_IMM8(OP_MOV, R3, 0),
+
+    ENCODE_REG3(OP_STV, R3, R1, R2),
+    ENCODE_BWL(             -1),  // invinite loop
 
     ARED, AGREEN, ABLUE,
-  }; (void)rom11;
+  }; (void)dot;
 
   u16 rom10[] = {
     ENCODE_IMM8(OP_MOV, R0,     DNUM),
@@ -319,10 +326,10 @@ int main(int argc, char **argv)
   u16 rom_size = sizeof(_rom) / sizeof((_rom)[0]);    \
   memcpy(rom, _rom, sizeof(_rom));
 
-#define DUMP_ROM(rom) dump(#rom ".rom", rom, rom_size)
+#define DUMP_ROM(rom) dump("example/" #rom ".rom", rom, rom_size)
 
-  INIT_ROM(rom12);
-  // DUMP_ROM(rom12);
+  INIT_ROM(triangle32);
+  DUMP_ROM(triangle32);
 
   bool is_gui = true;
 

@@ -13,44 +13,67 @@ typedef uint32_t u32;
 
 #define MAX_REGISTER 8
 
-#define MAX_RAM           65536    // 64 KB
-#define MAX_ROM_SIZE      MAX_RAM
+#define MAX_RAM_SIZE      UINT16_MAX
+#define MAX_ROM_SIZE      MAX_RAM_SIZE
 #define MAX_ROM_COUNT     10
 #define START_ROM         0x000000
 
 #define SCREEN_W          (240)
 #define SCREEN_H          (320)
-#define MAX_VRAM          (SCREEN_W * SCREEN_H)
+#define MAX_VRAM_COUNT    2
+#define MAX_VRAM_SIZE     (SCREEN_W * SCREEN_H / MAX_VRAM_COUNT)
 #define INS_PER_FRAME     100000
 #define TARGET_FPS        60
 #define WINDOW_SCALE      2          // 240x320 -> 480x640
 
-#define MAX_MRAM          MAX_RAM
+#define MAX_MRAM_SIZE     MAX_RAM_SIZE
 
 static struct {
   u16 cpu [MAX_REGISTER];
 
-  u16 rom [MAX_ROM_COUNT][MAX_ROM_SIZE];   // R-X
-  u16 ram [MAX_ROM_COUNT][   MAX_RAM  ];   // RWX
+  u16 rom [ MAX_ROM_COUNT][ MAX_ROM_SIZE];   // R-X
+  u16 ram [ MAX_ROM_COUNT][ MAX_RAM_SIZE];   // RWX
 
-  u16 vram[          MAX_VRAM         ];   // RW-
-  u16 mram[          MAX_MRAM         ];   // RW-
+  u16 vram[MAX_VRAM_COUNT][MAX_VRAM_SIZE];   // RW-
+  u16 mram[         MAX_MRAM_SIZE       ];   // RW-
 
-  u8  rc;  // rom     counter
-  u16 pc;  // program counter
+  u8  rc; // rom     counter
+  u16 pc; // program counter
+  u8  vc; // video   counter
 } avm = { 0 };
 
-static_assert(MAX_RAM  - 1 <= UINT16_MAX,  "RAM bigger than 16 bit max");
-static_assert(MAX_MRAM - 1 <= UINT16_MAX, "MRAM bigger than 32 bit max");
-static_assert(
-  SCREEN_W <= UINT16_MAX &&
-  SCREEN_H <= UINT16_MAX &&
-1, "VRAM bigger than 16 bit max");
+//             VRAM
+//   * * * * * * * * * * * * *
+// *                          *
+// *                          *
+// *                          *
+// *                          *
+// *           LOW            *
+// *                          *
+// *                          *
+// *                          *
+// *                          *
+//   * * * * * * * * * * * * *
+// *                          *
+// *                          *
+// *                          *
+// *                          *
+// *          HIGH            *
+// *                          *
+// *                          *
+// *                          *
+// *                          *
+//   * * * * * * * * * * * * *
+//
+
+static_assert(MAX_RAM_SIZE  <= UINT16_MAX,  "RAM bigger than 16 bit max");
+static_assert(MAX_MRAM_SIZE <= UINT16_MAX, "MRAM bigger than 32 bit max");
+static_assert(MAX_VRAM_SIZE <= UINT16_MAX, "VRAM bigger than 16 bit max");
 
 typedef enum {
   OP_BWL = 0x0,  // Branch with link
   OP_MOV = 0x1,
-  OP_AL8 = 0x2,  // ALU8
+  OP_ALU = 0x2,
   OP_NOT = 0x3,
   OP_AND = 0x4,
   OP_BNZ = 0x5,  // Branch if not zero
@@ -60,9 +83,8 @@ typedef enum {
   OP_BIZ = 0x9,  // Branch if     zero
   OP_STV = 0xA,  // store VRAM ( Video RAM )
   OP_STM = 0xB,  // store MRAM ( Music RAM )
-  OP_A32 = 0xC,  // ALU32 opcode only ( have 4 register )
 
-  // We still have 2 opcode left
+  // We still have 3 opcode left
   OP_SYS = 0xf,  // syscall
 } Opcode;
 
@@ -84,7 +106,6 @@ typedef enum {
   ERR_INVALID_LDR_FLAG,
 
   ERR_INVALID_MEMORY_ADDRESS,
-  ERR_INVALID_VRAM_ADDRESS,
   ERR_ROM_TO_LARGE,
 } Error;
 
@@ -148,7 +169,7 @@ typedef enum {
 #define ENCODE_LTH(dst, src1, src2)  ( ENCODE_REG3(OP_NOT, dst, src1, src2) | 3 ) // 3 = LTH  flag
 
 #define ENCODE_LDP(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 1 ) // 1 = LDP flag
-#define ENCODE_LDV(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 2 ) // 2 = LDV flag
+#define ENCODE_LDV(vc, dst, addr)    ( ENCODE_REG3(OP_LDR, vc, dst, addr)   | 2 ) // 2 = LDV flag
 #define ENCODE_LDM(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 3 ) // 3 = LDM flag
 
 #define ENCODE_STVP(x, y, color)     ( ENCODE_REG3(OP_STV, x, color, y)     | 1 )
@@ -162,21 +183,15 @@ typedef enum {
 #define ENCODE_BWL(off11)             ( OP_BWL << 12 | M_IMM << 11 | ((off11) & 0x7FF) )
 #define ENCODE_RET()                  ( ENCODE_REG1(OP_BWL, LR) )
 
-#define ENCODE_ADDI(dst, src1, imm8) ( ENCODE_IMM5(OP_AL8, dst, src1, imm8) | 0 ) // imm8 0 = ADD flag
+#define ENCODE_ADDI(dst, src1, imm8) ( ENCODE_IMM5(OP_ALU, dst, src1, imm8) | 0 ) // imm8 0 = ADD flag
 #define ENCODE_SUBI(dst, src1, imm3) ( ENCODE_REG3(OP_BWL, dst, src1, ((imm3) - 1) & 0x7) | 1 ) // 1 = SUB flag
 #define ENCODE_MULI(dst, src1, imm3) ( ENCODE_REG3(OP_BWL, dst, src1, ((imm3) - 1) & 0x7) | 2 ) // 2 = MUL flag
 #define ENCODE_DIVI(dst, src1, imm3) ( ENCODE_REG3(OP_BWL, dst, src1, ((imm3) - 1) & 0x7) | 3 ) // 3 = DIV flag
 
-#define ENCODE_ADDR(dst, src1, src2) ( ENCODE_REG3(OP_AL8, dst, src1, src2) | 0 ) // reg3 0 = ADD flag
-#define ENCODE_SUBR(dst, src1, src2) ( ENCODE_REG3(OP_AL8, dst, src1, src2) | 1 ) // 1 = SUB flag
-#define ENCODE_MULR(dst, src1, src2) ( ENCODE_REG3(OP_AL8, dst, src1, src2) | 2 ) // 2 = MUL flag
-#define ENCODE_DIVR(dst, src1, src2) ( ENCODE_REG3(OP_AL8, dst, src1, src2) | 3 ) // 2 = DIV flag
-
-// ALU32 always operand on a register
-#define ENCODE_ADD32(dst, src1, src2) ( ENCODE_REG3(OP_A32, dst, src1, src2) | 0 )
-#define ENCODE_SUB32(dst, src1, src2) ( ENCODE_REG3(OP_A32, dst, src1, src2) | 1 )
-#define ENCODE_MUL32(dst, src1, src2) ( ENCODE_REG3(OP_A32, dst, src1, src2) | 2 )
-#define ENCODE_DIV32(dst, src1, src2) ( ENCODE_REG3(OP_A32, dst, src1, src2) | 3 )
+#define ENCODE_ADDR(dst, src1, src2) ( ENCODE_REG3(OP_ALU, dst, src1, src2) | 0 ) // reg3 0 = ADD flag
+#define ENCODE_SUBR(dst, src1, src2) ( ENCODE_REG3(OP_ALU, dst, src1, src2) | 1 ) // 1 = SUB flag
+#define ENCODE_MULR(dst, src1, src2) ( ENCODE_REG3(OP_ALU, dst, src1, src2) | 2 ) // 2 = MUL flag
+#define ENCODE_DIVR(dst, src1, src2) ( ENCODE_REG3(OP_ALU, dst, src1, src2) | 3 ) // 2 = DIV flag
 
 #define DECODE_OPCODE(ins)    ((  (ins) >> 12) & 0x0F )
 #define DECODE_MODE(ins)      ((  (ins) >> 11) & 0x01 )
