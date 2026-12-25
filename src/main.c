@@ -60,7 +60,7 @@ int main(int argc, char **argv)
     ENCODE_IMM8(OP_MOV, R0, 0),            // rom 0
     ENCODE_REG2(OP_MOV, R1, R7),           // return address
     ENCODE_SYS(SLDR),
-  };
+  }; (void)rom17;
 
   u16 rom16[] = {
     ENCODE_IMM8(OP_MOV, R2, 10),
@@ -71,7 +71,7 @@ int main(int argc, char **argv)
 
     ENCODE_REG2(OP_MOV, R0, R2),   // R2 = 18 here
     ENCODE_SYS(SEXT),
-  };
+  }; (void)rom16;
 
   u16 rom15[CODE + FRAMES * BOX * BOX];
   const u16 code[CODE] = {
@@ -170,31 +170,33 @@ int main(int argc, char **argv)
   }; (void)rom13;
 
   u16 rom12[] = {
-      // setup
-      ENCODE_IMM8(OP_MOV, R1,              0),   // R1 = first pixel in VRAM
-      ENCODE_IMM8(OP_MOV, R2, DECODE_HI(ARED)),
-      ENCODE_SHLI(        R2, R2,          8),
-      ENCODE_IMM8(OP_MOV, R3, DECODE_LO(ARED)),
-      ENCODE_ADDR(        R2, R2,         R3),   // 0xF800
+    // setup
+    ENCODE_IMM8(OP_LEA, R0, 11+0),
+    ENCODE_IMM8(OP_MOV, R1, 0   ),   // R1 = first pixel in VRAM
+    ENCODE_LDP(         R2, R0  ),
 
-      // loop
-      ENCODE_IMM8(OP_MOV, R4, 0),
-      ENCODE_IMM8(OP_MOV, R5, SCREEN_W),
-      ENCODE_LTH(R6, R4, R5),
-      ENCODE_IMM8(OP_BIZ, R6, 4),
-      ENCODE_REG2(OP_STV, R1, R2),        // vram[R1] = R2
-      ENCODE_ADDI(        R1, R1, 1),     // R1++
-      ENCODE_ADDI(        R4, R4, 1),     // R4++
-      ENCODE_BWL(-6),
+    // loop
+    ENCODE_IMM8(OP_MOV, R4, 0),
+    ENCODE_IMM8(OP_MOV, R5, SCREEN_W),
+    ENCODE_LTH(R6, R4, R5),
+    ENCODE_IMM8(OP_BIZ, R6, 4),
+    ENCODE_REG2(OP_STV, R1, R2),        // vram[R1] = R2
+    ENCODE_ADDI(        R1, R1, 1),     // R1++
+    ENCODE_ADDI(        R4, R4, 1),     // R4++
+    ENCODE_BWL(                -6),
+    ENCODE_BWL(                -1),
+
+    ARED, AGREEN, ABLUE,
   }; (void)rom12;
 
   u16 rom11[] = {
-      ENCODE_IMM8(OP_MOV, R1, 0    ),    // R1 = first pixel in VRAM
-      ENCODE_IMM8(OP_MOV, R2, DECODE_HI(ARED)),
-      ENCODE_SHLI(        R2, R2,   8),
-      ENCODE_IMM8(OP_MOV, R3, DECODE_LO(ARED)),
-      ENCODE_ADDR(        R2, R2,          R3),  // 0xF800
-      ENCODE_REG2(OP_STV, R1, R2),       // vram[R1] = R3
+    ENCODE_IMM8(OP_LEA, R0, 4+0),  // R0 = address of array of color
+    ENCODE_IMM8(OP_MOV, R1, 0),
+    ENCODE_LDP(         R2, R0),
+    ENCODE_REG2(OP_STV, R1, R2),
+    ENCODE_BWL(             -1),  // back to STV
+
+    ARED, AGREEN, ABLUE,
   }; (void)rom11;
 
   u16 rom10[] = {
@@ -319,13 +321,13 @@ int main(int argc, char **argv)
 
 #define DUMP_ROM(rom) dump(#rom ".rom", rom, rom_size)
 
-  // INIT_ROM(rom15);
-  // DUMP_ROM(rom15);
+  INIT_ROM(rom12);
+  // DUMP_ROM(rom12);
 
-  bool is_gui = false;
+  bool is_gui = true;
 
-  u16 *roms_data[] = { rom16, rom17 };
-  u16 roms_size[]  = { ARRLEN(rom16), ARRLEN(rom17) };
+  u16 *roms_data[] = { rom };
+  u16 roms_size[]  = { rom_size };
 
   u8 err_code = run_rom(roms_data, roms_size, ARRLEN(roms_data), is_gui);
 
@@ -335,7 +337,7 @@ int main(int argc, char **argv)
 
 #else
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__)
 
   struct android_app *app = GetAndroidApp();
 
@@ -379,7 +381,7 @@ int main(int argc, char **argv)
   (void)pixel;
   (void)internal_files_dir;
 
-#else
+#elif defined(__linux)
   const char *program_name = basename(argv[0]);
 
   if(argc < 2) {
@@ -414,7 +416,8 @@ int main(int argc, char **argv)
 
   (void)dump;
   (void)pixel;
-
+#else
+#error "unsupported OS"
 #endif // __ANDROID__
 #endif // 0
 }

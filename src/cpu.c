@@ -9,7 +9,6 @@
 // DIV  imm3  = [OP:4=0x0][M_REG:1=1][DST:3][SRC1:3][imm3:3][FLG2:2=3]
 //
 // MOV  reg   = [OP:4=0x1][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
-//
 // ADDr reg   = [OP:4=0x2][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=0]
 // SUBr reg   = [OP:4=0x2][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=1]
 // MULr reg   = [OP:4=0x2][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=2]
@@ -35,15 +34,16 @@
 // BIZ  reg   = [OP:4=0x9][M_REG:1=1][DST:3][         PAD:8          ]
 //
 // STV  reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG1:1=0][XY:0=0]
-// STM  reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
 // STVP reg   = [OP:4=0xA][M_REG:1=1][X  :3][CLR :3][Y   :3][FLG1:1=0][XY:1=1]
 // SHF  reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG1:1=1][DIR:1]
+// STM  reg   = [OP:4=0xB][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
 //
-// ADD32 reg  = [OP:4=0xC][M_REG:1][DST:3][SRC1:3][SRC2:3][FLG2:2]
-// SUB32 reg  = [OP:4=0xC][M_REG:1][DST:3][SRC1:3][SRC2:3][FLG2:2]
-// MUL32 reg  = [OP:4=0xC][M_REG:1][DST:3][SRC1:3][SRC2:3][FLG2:2]
-// DIV32 reg  = [OP:4=0xC][M_REG:1][DST:3][SRC1:3][SRC2:3][FLG2:2]
-// SYS   reg  = SYS doesn't have reg mode maybe we can use it for another instruction
+// ADD32 reg  = [OP:4=0xC][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=0]
+// SUB32 reg  = [OP:4=0xC][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=1]
+// MUL32 reg  = [OP:4=0xC][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=2]
+// DIV32 reg  = [OP:4=0xC][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=3]
+//
+// SYS   reg  = [OP:4=0xF][M_REG:1=1][SSR:3][        PAD :8          ]  // SSR = SYS mumber register
 //
 // -------------------------- IMM MODE -------------------------------
 // BWL  off11 = [OP:4=0x0][M_IMM:1=0][          off11:11             ]
@@ -53,16 +53,16 @@
 // AND  imm5  = [OP:4=0x4][M_IMM:1=0][DST:3][SRC1:3][     imm5:5     ]
 // BNZ  imm8  = [OP:4=0x5][M_IMM:1=0][CND:3][        imm8:8          ]
 // STR  imm8  = [OP:4=0x6][M_IMM:1=0][DST:3][        imm8:8          ]
-//
 // LEA  imm8  = [OP:4=0x7][M_IMM:1=0][DST:3][        imm8:8          ]
 // LDR  imm5  = [OP:4=0x8][M_IMM:1=0][DST:3][SRC1:3][     imm5:5     ]
 // BIZ  imm8  = [OP:4=0x9][M_IMM:1=0][CND:3][        imm8:8          ]
 // STV  imm8  = [OP:4=0xA][M_IMM:1=0][DST:3][        imm8:8          ]
+// STM  imm8  = [OP:4=0xB][M_IMM:1=0][DST:3][        imm8:8          ]
+// ADD32i imm3 = [OP:4=0xC][M_IMM:1=0][DST:3][SRC1:3][imm3:3][FLG2:2=0] // TODO
 //
-// maybe we can get rid of MODE for SYS opcode since its always imm
-//
-// SYS  imm8  = [OP:4=0xf][M_IMM:1=0][PAD:3][         imm8:8          ]
-// SHF  imm4  = [OP:4=0xf][M_REG:1=1][DST:3][SRC1:3][  imm4:4  ][DiR:1]
+// SYS  imm8  = [OP:4=0xf][M_IMM:1=0][PAD:3][        imm8:8          ]
+// SHFL imm4  = [OP:4=0xf][M_REG:1=1][DST:3][SRC1:3][  imm4:4 ][DiR:1=0]
+// SHFR imm4  = [OP:4=0xf][M_REG:1=1][DST:3][SRC1:3][  imm4:4 ][DiR:1=1]
 //
 // example:
 //   BIN: 0001  0       000   01000011
@@ -149,7 +149,7 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
             case 1: DST =      SRC1 - SRC2; break;
             case 2: DST = (u32)SRC1 * SRC2; break;
             // NOTE: iam not sure it would be better if just silent or crash
-            case 3: DST = SRC2 != 0 ? SRC1 / SRC2 : 0; break;
+            case 3: DST = SRC2 ? 0 : SRC1 / SRC2; break;
             default: LOGE("invalid ADD flag (%d) pc=0x%04X", FLG2, *pc); return ERR_INVALID_ADD_FLAG;
           }
         }
@@ -198,29 +198,22 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
           }
         } break;
 
-      case OP_STR: {
-        ram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1);
-      } break;
-
-      case OP_STM: {
-        mram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1);
-      } break;
+      case OP_STR: {  ram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1); } break;
+      case OP_STM: { mram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1); } break;
 
       case OP_STV: {
 
         u32 addr = 0;
 
-        if      (MODE == M_REG && FLG1) {            // FLG1 = 1: shift
+        if(MODE == M_REG && FLG1) {            // FLG1 = 1: shift
           if      (SRC2 > 15) DST = 0;
           else if (ins  & 1 ) DST = SRC1 >> SRC2;
           else                DST = SRC1 << SRC2;
           break;
         }
 
-        else if (MODE == M_REG && ( ins & 1 ))
-          addr = (u32)SRC2 * SCREEN_W + DST; // DST = X, SRC1 = Y
-        else
-          addr = DST;
+        else if (MODE == M_REG && ( ins & 1 )) addr = (u32)SRC2 * SCREEN_W + DST; // DST = X, SRC1 = Y
+        else                                   addr = DST;
 
         if(addr >= MAX_VRAM) {
           LOGE("invalid write addr (0x%04X) vram pc=0x%04X", DST, *pc);
@@ -232,37 +225,44 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
       } break;
 
       case OP_A32: {
-        u8 d = DECODE_DST(ins)  & 6;       // force even register
-        u8 a = DECODE_SRC1(ins) & 6;
-        u8 b = DECODE_SRC2(ins) & 6;
+        if(MODE == M_IMM) { assert(false && "TODO: ALU 32 MODE IMM is not implemeted yet"); }
+        else              {
+          u8 d = DECODE_DST(ins)  & 6;       // force even register
+          u8 a = DECODE_SRC1(ins) & 6;
+          u8 b = DECODE_SRC2(ins) & 6;
 
-        u32 x = cpu[a] | (u32)cpu[a + 1] << 16;
-        u32 y = cpu[b] | (u32)cpu[b + 1] << 16;
-        u32 r = 0;
+          u32 x = cpu[a] | (u32)cpu[a + 1] << 16;
+          u32 y = cpu[b] | (u32)cpu[b + 1] << 16;
+          u32 r = 0;
 
-        switch (FLG2) {
-          case 0: r = x + y;         break;
-          case 1: r = x - y;         break;
-          case 2: r = x * y;         break;
-          case 3: r = y ? x / y : 0; break;
+          switch (FLG2) {
+            case 0: r = x + y;         break;
+            case 1: r = x - y;         break;
+            case 2: r = x * y;         break;
+            case 3: r = y ? x / y : 0; break;
+          }
+
+          cpu[d]     = r & 0xFFFF;           // low word
+          cpu[d + 1] = r >> 16;              // high word
         }
-
-        cpu[d]     = r & 0xFFFF;           // low word
-        cpu[d + 1] = r >> 16;              // high word
       } break;
 
       case OP_SYS: {
-        if (MODE == M_IMM) {
-          if (SOP == SEXT) return cpu[R0];
-          if (SOP >= ARRLEN(_SYS) || _SYS[SOP] == NULL) {
-            LOGE("invalid SYS number (0x%02X) pc=0x%04X", SOP, *pc);
-            return ERR_INVALID_SYS_NUMBER;
-          }
-          u8 ok = _SYS[SOP]();
-          if (ok != ERR_OK) return ok;
+        u8 SYSNUM = -1;
+        if       (MODE == M_IMM) { SYSNUM = SOP;                 }
+        else if ((ins & 1) == 1) { DST    = SRC1 >> IMM4; break; }
+        else if ((ins & 1) == 0) { DST    = SRC1 << IMM4; break; }
+        else                     { SYSNUM = DST;                 }
+
+        if (SYSNUM == SEXT) return cpu[R0];
+
+        if (SYSNUM >= ARRLEN(_SYS) || _SYS[SYSNUM] == NULL) {
+          LOGE("invalid SYS number (0x%02X) pc=0x%04X", SOP, *pc);
+          return ERR_INVALID_SYS_NUMBER;
         }
-        else if (ins & 1) DST = SRC1 >> IMM4;
-        else              DST = SRC1 << IMM4;
+
+        u8 err = _SYS[SYSNUM]();
+        if (err != ERR_OK) return err;
       } break;
 
       default: LOGE("invalid Opcode (0x%02X) pc=0x%04X", OP, *pc); return ERR_INVALID_OPCODE;

@@ -151,7 +151,7 @@ typedef enum {
 #define ENCODE_LDV(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 2 ) // 2 = LDV flag
 #define ENCODE_LDM(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 3 ) // 3 = LDM flag
 
-#define ENCODE_STVP(x, y, color)     ( ENCODE_REG3(OP_STV, x, color, y) | 1 )
+#define ENCODE_STVP(x, y, color)     ( ENCODE_REG3(OP_STV, x, color, y)     | 1 )
 #define ENCODE_SHLR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 2 ) // 2 = SHLR flag
 #define ENCODE_SHRR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 3 ) // 3 = SHRR flag
 #define ENCODE_SHLI(dst, src1, imm4) \
