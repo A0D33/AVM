@@ -370,6 +370,7 @@ int main(int argc, char **argv)
     }
 
     CloseWindow();
+    return 0;
   }
 
   u16 rom_data[MAX_ROM_SIZE] = { 0 };
