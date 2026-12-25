@@ -50,7 +50,7 @@ static_assert(
 typedef enum {
   OP_BWL = 0x0,  // Branch with link
   OP_MOV = 0x1,
-  OP_ADD = 0x2,
+  OP_AL8 = 0x2,  // ALU8
   OP_NOT = 0x3,
   OP_AND = 0x4,
   OP_BNZ = 0x5,  // Branch if not zero
@@ -60,9 +60,9 @@ typedef enum {
   OP_BIZ = 0x9,  // Branch if     zero
   OP_STV = 0xA,  // store VRAM ( Video RAM )
   OP_STM = 0xB,  // store MRAM ( Music RAM )
-  OP_A32 = 0xC,  // ALU32 opcode
+  OP_A32 = 0xC,  // ALU32 opcode only ( have 4 register )
 
-  // We still have 4 opcode left
+  // We still have 2 opcode left
   OP_SYS = 0xf,  // syscall
 } Opcode;
 
@@ -139,14 +139,6 @@ typedef enum {
 #define ENCODE_REG2(op, dst, src1)       ( (op) << 12 | M_REG << 11 | (dst) << 8 | (src1) << 5 )
 #define ENCODE_REG3(op, dst, src1, src2) ( (op) << 12 | M_REG << 11 | (dst) << 8 | (src1) << 5 | (src2) << 2)
 
-#define ENCODE_SUBR(dst, src1, src2) ( ENCODE_REG3(OP_ADD, dst, src1, src2) | 1 ) // 1 = SUB flag
-#define ENCODE_MULR(dst, src1, src2) ( ENCODE_REG3(OP_ADD, dst, src1, src2) | 2 ) // 2 = MUL flag
-#define ENCODE_DIVR(dst, src1, src2) ( ENCODE_REG3(OP_ADD, dst, src1, src2) | 3 ) // 2 = DIV flag
-
-#define ENCODE_SUBI(dst, src1, imm3) ( ENCODE_REG3(OP_BWL, dst, src1, ((imm3) - 1) & 0x7) | 1 ) // 1 = SUB flag
-#define ENCODE_MULI(dst, src1, imm3) ( ENCODE_REG3(OP_BWL, dst, src1, ((imm3) - 1) & 0x7) | 2 ) // 2 = MUL flag
-#define ENCODE_DIVI(dst, src1, imm3) ( ENCODE_REG3(OP_BWL, dst, src1, ((imm3) - 1) & 0x7) | 3 ) // 3 = DIV flag
-
 #define ENCODE_XOR(dst, src1, src2)  ( ENCODE_REG3(OP_AND, dst, src1, src2) | 1 ) // 1 = XOR  flag
 #define ENCODE_NAND(dst, src1, src2) ( ENCODE_REG3(OP_AND, dst, src1, src2) | 2 ) // 2 = NAND flag
 #define ENCODE_NXOR(dst, src1, src2) ( ENCODE_REG3(OP_AND, dst, src1, src2) | 3 ) // 3 = NXOR flag
@@ -169,6 +161,18 @@ typedef enum {
 
 #define ENCODE_BWL(off11)             ( OP_BWL << 12 | M_IMM << 11 | ((off11) & 0x7FF) )
 #define ENCODE_RET()                  ( ENCODE_REG1(OP_BWL, LR) )
+
+#define ENCODE_ADDI(dst, src1, imm8) ( ENCODE_IMM5(OP_AL8, dst, src1, imm8) | 0 ) // imm8 0 = ADD flag
+#define ENCODE_SUBI(dst, src1, imm3) ( ENCODE_REG3(OP_BWL, dst, src1, ((imm3) - 1) & 0x7) | 1 ) // 1 = SUB flag
+#define ENCODE_MULI(dst, src1, imm3) ( ENCODE_REG3(OP_BWL, dst, src1, ((imm3) - 1) & 0x7) | 2 ) // 2 = MUL flag
+#define ENCODE_DIVI(dst, src1, imm3) ( ENCODE_REG3(OP_BWL, dst, src1, ((imm3) - 1) & 0x7) | 3 ) // 3 = DIV flag
+
+#define ENCODE_ADDR(dst, src1, src2) ( ENCODE_REG3(OP_AL8, dst, src1, src2) | 0 ) // reg3 0 = ADD flag
+#define ENCODE_SUBR(dst, src1, src2) ( ENCODE_REG3(OP_AL8, dst, src1, src2) | 1 ) // 1 = SUB flag
+#define ENCODE_MULR(dst, src1, src2) ( ENCODE_REG3(OP_AL8, dst, src1, src2) | 2 ) // 2 = MUL flag
+#define ENCODE_DIVR(dst, src1, src2) ( ENCODE_REG3(OP_AL8, dst, src1, src2) | 3 ) // 2 = DIV flag
+
+// ALU32 always operand on a register
 #define ENCODE_ADD32(dst, src1, src2) ( ENCODE_REG3(OP_A32, dst, src1, src2) | 0 )
 #define ENCODE_SUB32(dst, src1, src2) ( ENCODE_REG3(OP_A32, dst, src1, src2) | 1 )
 #define ENCODE_MUL32(dst, src1, src2) ( ENCODE_REG3(OP_A32, dst, src1, src2) | 2 )

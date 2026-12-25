@@ -20,7 +20,7 @@ struct android_app *GetAndroidApp(void);
 #define CODE   42                 // number of instructions, data starts here
 #define SCALE  5
 #define SIDE   (BOX * SCALE)
-#define PUT    ENCODE_REG2(OP_STV, R1, R3), ENCODE_IMM5(OP_ADD, R1, R1, 1)
+#define PUT    ENCODE_REG2(OP_STV, R1, R3), ENCODE_ADDI(R1, R1, 1)
 #define ORIGIN ((SCREEN_H - SIDE) / 2 * SCREEN_W + (SCREEN_W - SIDE) / 2)
 
 // read as LE
@@ -52,6 +52,27 @@ int main(int argc, char **argv)
 {
 #if 0
   // DO NOT DELETE THIS!!!!
+
+  // call from other from rom
+  // add8(N: R2), returns to rom 0 at address in R7
+  u16 rom17[] = {
+    ENCODE_ADDI(R2, R2, 8),
+    ENCODE_IMM8(OP_MOV, R0, 0),            // rom 0
+    ENCODE_REG2(OP_MOV, R1, R7),           // return address
+    ENCODE_SYS(SLDR),
+  };
+
+  u16 rom16[] = {
+    ENCODE_IMM8(OP_MOV, R2, 10),
+    ENCODE_IMM8(OP_LEA, R7, 3),    // R7 = address 5
+    ENCODE_IMM8(OP_MOV, R0, 1),    // rom 1
+    ENCODE_IMM8(OP_MOV, R1, 0),    // br 0x0000 ( add8 )
+    ENCODE_SYS(SLDR),
+
+    ENCODE_REG2(OP_MOV, R0, R2),   // R2 = 18 here
+    ENCODE_SYS(SEXT),
+  };
+
   u16 rom15[CODE + FRAMES * BOX * BOX];
   const u16 code[CODE] = {
     /*  0 */ ENCODE_IMM8(OP_LEA, R2, CODE - 1),      // R2 = first frame
@@ -59,21 +80,21 @@ int main(int argc, char **argv)
     /*  2 */ ENCODE_IMM8(OP_MOV, R1, ORIGIN >> 8),   // R1 = VRAM address
     /*  3 */ ENCODE_SHLI(        R1, R1, 8),
     /*  4 */ ENCODE_IMM8(OP_MOV, R0, ORIGIN & 0xFF),
-    /*  5 */ ENCODE_REG3(OP_ADD, R1, R1, R0),
+    /*  5 */ ENCODE_ADDR(        R1, R1, R0),
     /*  6 */ ENCODE_IMM8(OP_MOV, R0, BOX),
     /*  7 */ ENCODE_IMM8(OP_MOV, R5, BOX),
     /*  8 */ ENCODE_IMM8(OP_MOV, R7, SCALE),          // repeat each row
     /*  9 */ ENCODE_IMM8(OP_MOV, R4, BOX),
     /* 10 */ ENCODE_LDP(         R3, R2),             // pixel from ROM
     /* 11 */ PUT, PUT, PUT, PUT, PUT,                 // 11..20: SCALE times
-    /* 21 */ ENCODE_IMM5(OP_ADD, R2, R2, 1),
+    /* 21 */ ENCODE_ADDI(        R2, R2, 1),
     /* 22 */ ENCODE_SUBI(        R4, R4, 1),
     /* 23 */ ENCODE_IMM8(OP_BNZ, R4, 14),             // to 10
-    /* 24 */ ENCODE_IMM5(OP_ADD, R1, R1, SCREEN_W - SIDE),
+    /* 24 */ ENCODE_ADDI(        R1, R1, SCREEN_W - SIDE),
     /* 25 */ ENCODE_SUBR(        R2, R2, R0),         // rewind source row
     /* 26 */ ENCODE_SUBI(        R7, R7, 1),
     /* 27 */ ENCODE_IMM8(OP_BNZ, R7, 19),             // to 9
-    /* 28 */ ENCODE_REG3(OP_ADD, R2, R2, R0),         // next source row
+    /* 28 */ ENCODE_ADDR(        R2, R2, R0),         // next source row
     /* 29 */ ENCODE_SUBI(        R5, R5, 1),
     /* 30 */ ENCODE_IMM8(OP_BNZ, R5, 23),             // to 8
     /* 31 */ ENCODE_IMM8(OP_MOV, R4, 2),              // delay
@@ -117,7 +138,7 @@ int main(int argc, char **argv)
     ENCODE_SYS(SINT),                  // R1 = second number
     ENCODE_IMM8(OP_BIZ, R0, 1),
     ENCODE_SYS(SEXT),
-    ENCODE_REG3(OP_ADD, R1, R2, R1),   // R1 = R2 + R1
+    ENCODE_ADDR(        R1, R2, R1),   // R1 = R2 + R1
 
     ENCODE_IMM8(OP_MOV, R0, DNUM),
     ENCODE_SYS(SDMP),
@@ -126,7 +147,7 @@ int main(int argc, char **argv)
     ENCODE_SYS(SDMP),
     ENCODE_IMM8(OP_MOV, R0, 0),
     ENCODE_SYS(SEXT),
-  };
+  }; (void)rom14;
 
   u16 rom13[] = {
     ENCODE_IMM8(OP_LEA, R2, 8),       // R2 = addr of string (index 9)
@@ -134,7 +155,7 @@ int main(int argc, char **argv)
     ENCODE_LDP(         R1, R2),      // R1 = *R2
     ENCODE_IMM8(OP_BIZ, R1, 3),       // '\0' -> to 7
     ENCODE_SYS(SDMP),
-    ENCODE_IMM5(OP_ADD, R2, R2, 1),
+    ENCODE_ADDI(        R2, R2, 1),
     ENCODE_BWL(-5),                   // goto 2
     ENCODE_IMM8(OP_MOV, R0, 0),
     ENCODE_SYS(SEXT),
@@ -146,7 +167,7 @@ int main(int argc, char **argv)
     CH2('o','r'),
     CH2('l','d'),
     CH2('!','\n'), 0,
-  };
+  }; (void)rom13;
 
   u16 rom12[] = {
       // setup
@@ -154,7 +175,7 @@ int main(int argc, char **argv)
       ENCODE_IMM8(OP_MOV, R2, DECODE_HI(ARED)),
       ENCODE_SHLI(        R2, R2,          8),
       ENCODE_IMM8(OP_MOV, R3, DECODE_LO(ARED)),
-      ENCODE_REG3(OP_ADD, R2, R2,         R3),   // 0xF800
+      ENCODE_ADDR(        R2, R2,         R3),   // 0xF800
 
       // loop
       ENCODE_IMM8(OP_MOV, R4, 0),
@@ -162,8 +183,8 @@ int main(int argc, char **argv)
       ENCODE_LTH(R6, R4, R5),
       ENCODE_IMM8(OP_BIZ, R6, 4),
       ENCODE_REG2(OP_STV, R1, R2),        // vram[R1] = R2
-      ENCODE_IMM5(OP_ADD, R1, R1, 1),     // R1++
-      ENCODE_IMM5(OP_ADD, R4, R4, 1),     // R4++
+      ENCODE_ADDI(        R1, R1, 1),     // R1++
+      ENCODE_ADDI(        R4, R4, 1),     // R4++
       ENCODE_BWL(-6),
   }; (void)rom12;
 
@@ -172,7 +193,7 @@ int main(int argc, char **argv)
       ENCODE_IMM8(OP_MOV, R2, DECODE_HI(ARED)),
       ENCODE_SHLI(        R2, R2,   8),
       ENCODE_IMM8(OP_MOV, R3, DECODE_LO(ARED)),
-      ENCODE_REG3(OP_ADD, R2, R2,          R3),  // 0xF800
+      ENCODE_ADDR(        R2, R2,          R3),  // 0xF800
       ENCODE_REG2(OP_STV, R1, R2),       // vram[R1] = R3
   }; (void)rom11;
 
@@ -220,7 +241,7 @@ int main(int argc, char **argv)
 
   u16 rom5[] = {
     ENCODE_IMM8(OP_MOV, R0, 10),
-    ENCODE_IMM5(OP_ADD, R2, R0, 5), // 15
+    ENCODE_ADDI(        R2, R0, 5), // 15
   }; (void)rom5;
 
   u16 rom4[] = {
@@ -230,7 +251,7 @@ int main(int argc, char **argv)
 
   u16 rom3[] = {
     ENCODE_IMM8(OP_MOV, R0, 10),
-    ENCODE_IMM5(OP_ADD, R2, R0, 5), // 15
+    ENCODE_ADDI(        R2, R0, 5), // 15
     ENCODE_MULI(        R3, R0, 5), // 50
     ENCODE_SUBI(        R4, R0, 5), // 5
     ENCODE_DIVI(        R5, R0, 5), // 2
@@ -271,10 +292,10 @@ int main(int argc, char **argv)
     /*  └────⟩  */ // ENCODE_IMM8(OP_MOV, R3, 1),      // R3 = 1
     /*          */
     /*          */
-    /*  ┌───-⟩  */ ENCODE_SUBI(       R0, R0,  1), // R0 -= R3
-    /*  │       */ ENCODE_REG3(OP_ADD, R2, R2, R1), // R2 +  R1
+    /*  ┌───-⟩  */ ENCODE_SUBI(        R0, R0,  1), // R0 -= R3
+    /*  │       */ ENCODE_ADDR(        R2, R2, R1), // R2 +  R1
     /*  │       */
-    /*  └────⟨  */ ENCODE_IMM8(OP_BNZ, R0, 0x03),   // go back 2 times if R0 : if ( R0 != 0 ) pc - 0x02
+    /*  └────⟨  */ ENCODE_IMM8(OP_BNZ, R0,   0x03),   // go back 2 times if R0 : if ( R0 != 0 ) pc - 0x02
     /*          */ ENCODE_RET(),
     /*          */
     /*          */ // putnumln ( N: R1 )
@@ -289,6 +310,7 @@ int main(int argc, char **argv)
   (void)argc;
   (void)argv;
   (void)read_rom;
+  (void)dump;
 
 #define INIT_ROM(_rom)                                \
   u16 rom[MAX_ROM_SIZE] = { 0 };                      \
@@ -297,15 +319,15 @@ int main(int argc, char **argv)
 
 #define DUMP_ROM(rom) dump(#rom ".rom", rom, rom_size)
 
-  INIT_ROM(rom15);
-  DUMP_ROM(rom15);
+  // INIT_ROM(rom15);
+  // DUMP_ROM(rom15);
 
-  bool is_gui = true;
+  bool is_gui = false;
 
-  u16 *roms[]      = { rom      };
-  u16 roms_size[]  = { rom_size };
+  u16 *roms_data[] = { rom16, rom17 };
+  u16 roms_size[]  = { ARRLEN(rom16), ARRLEN(rom17) };
 
-  u8 err_code = run_rom(roms, roms_size, ARRLEN(roms_size), is_gui);
+  u8 err_code = run_rom(roms_data, roms_size, ARRLEN(roms_data), is_gui);
 
   LOGI("VM exiting with code %d", err_code);
 
@@ -369,6 +391,7 @@ int main(int argc, char **argv)
   bool is_gui          = argc > 2 && strncmp(argv[2], "--gui", 5) == 0;
 
   FILE *fp = fopen(rom_path, "rb");
+
   if(fp == NULL) {
     fprintf(stderr, "%s: failed to open %s : %s\n", program_name, rom_path, strerror(errno));
     return 1;
@@ -388,6 +411,9 @@ int main(int argc, char **argv)
 
   // for (u8 r = 0; r < 5; ++r) LOGI("R%d = %d", r, cpu[r]);
   return err_code;
+
+  (void)dump;
+  (void)pixel;
 
 #endif // __ANDROID__
 #endif // 0

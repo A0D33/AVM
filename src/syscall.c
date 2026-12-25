@@ -62,13 +62,16 @@ static u8 _SINT(void)
 
 static u8 _SLDR(void)
 {
-
   u16 rc   = avm.cpu[R0];
   u16 addr = avm.cpu[R1];
 
-  avm.rc = rc;
-  avm.pc = addr;
+  if (rc >= MAX_ROM_COUNT || addr >= MAX_ROM_SIZE - 1) {
+    LOGE("invalid SLDR target (%d : 0x%04X)", rc, addr);
+    return ERR_INVALID_MEMORY_ADDRESS;
+  }
 
+  avm.rc = rc;
+  avm.pc = addr - 1;   // run_rom does ++pc afterwards
   return 0;
 }
 
