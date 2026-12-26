@@ -13,7 +13,7 @@ typedef uint32_t u32;
 
 #define MAX_REGISTER 8
 
-#define MAX_RAM_SIZE      UINT16_MAX
+#define MAX_RAM_SIZE      (UINT16_MAX + 1)
 #define MAX_ROM_SIZE      MAX_RAM_SIZE
 #define MAX_ROM_COUNT     10
 #define START_ROM         0x000000
@@ -69,9 +69,9 @@ static struct {
 //   * * * * * * * * * * * * *
 //
 
-static_assert(MAX_RAM_SIZE  <= UINT16_MAX,  "RAM bigger than 16 bit max");
-static_assert(MAX_MRAM_SIZE <= UINT16_MAX, "MRAM bigger than 32 bit max");
-static_assert(MAX_VRAM_SIZE <= UINT16_MAX, "VRAM bigger than 16 bit max");
+static_assert(MAX_RAM_SIZE  <= UINT16_MAX + 1,  "RAM bigger than 16 bit max");
+static_assert(MAX_MRAM_SIZE <= UINT16_MAX + 1, "MRAM bigger than 16 bit max");
+static_assert(MAX_VRAM_SIZE <= UINT16_MAX + 1, "VRAM bigger than 32 bit max");
 
 typedef enum {
   OP_BWL = 0x0,  // Branch with link
@@ -159,10 +159,10 @@ typedef enum {
 #define AWHITE RGB565(255, 255, 255)
 #define ABLACK RGB565(   0,  0,   0)
 
-#define ENCODE_SYS(sop)                ( OP_SYS << 12 | M_IMM << 11 | ((sop) & 0xFF) << 3 )
+#define ENCODE_SYS(sop)                  ( OP_SYS << 12 | M_IMM << 11 | ((sop) & 0xFF) << 3 )
 
-#define ENCODE_IMM8(op, dst, imm8)       ( (op) << 12 | M_IMM << 11 | (dst) << 8 | (imm8) << 0)
-#define ENCODE_IMM5(op, dst, src1, imm5) ( (op) << 12 | M_IMM << 11 | (dst) << 8 | (src1) << 5 | (((imm5) << 0) & 0x1F))
+#define ENCODE_IMM8(op, dst, imm8)       ( (op)   << 12 | M_IMM << 11 | (dst) << 8 | (imm8) << 0 )
+#define ENCODE_IMM5(op, dst, src1, imm5) ( (op)   << 12 | M_IMM << 11 | (dst) << 8 | (src1) << 5 | (((imm5) << 0) & 0x1F))
 
 #define ENCODE_REG1(op, dst)             ( (op) << 12 | M_REG << 11 | (dst) << 8 )
 #define ENCODE_REG2(op, dst, src1)       ( (op) << 12 | M_REG << 11 | (dst) << 8 | (src1) << 5 )
@@ -204,7 +204,7 @@ typedef enum {
 #define DECODE_OPCODE(ins)    ((  (ins) >> 12) & 0x0F )
 #define DECODE_MODE(ins)      ((  (ins) >> 11) & 0x01 )
 
-#define DECODE_SOP(ins)       ((  (ins) >> 3 ) & 0xFF)
+#define DECODE_SOP(ins)       ((  (ins) >> 3 ) & 0xFF )
 #define DECODE_FLG1(ins)      ((  (ins) >> 0 ) & 0x02 )
 #define DECODE_FLG2(ins)      ((  (ins) >> 0 ) & 0x03 )
 #define DECODE_IMM8(ins)      ((  (ins) >> 0 ) & 0xFF )

@@ -29,7 +29,7 @@
 // LEA  reg   = [OP:4=0x7][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
 // LDR  reg   = [OP:4=0x8][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG2:2=0]
 // LDP  reg   = [OP:4=0x8][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG2:2=1]
-// LDV  reg   = [OP:4=0x8][M_REG:1=1][VC :3][SRC1:3][SRC2:3][FLG2:2=2]
+// LDV  reg   = [OP:4=0x8][M_REG:1=1][VC :3][DST :3][ADDR:3][FLG2:2=2]
 // LDM  reg   = [OP:4=0x8][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG2:2=3]
 // BIZ  reg   = [OP:4=0x9][M_REG:1=1][DST:3][         PAD:8          ]
 //
@@ -55,7 +55,7 @@
 // STV  imm5  = [OP:4=0xA][M_IMM:1=0][DST:3][VC  :3][     imm5:5     ]
 // STM  imm8  = [OP:4=0xB][M_IMM:1=0][DST:3][        imm8:8          ]
 //
-// SYS  imm8  = [OP:4=0xf][M_IMM:1=0][PAD:3][        imm8:8          ]
+// SYS  imm8  = [OP:4=0xf][M_IMM:1=0][        imm8:8          ][PAD:3]
 // SHFL imm4  = [OP:4=0xf][M_REG:1=1][DST:3][SRC1:3][  imm4:4 ][DiR:1=0]
 // SHFR imm4  = [OP:4=0xf][M_REG:1=1][DST:3][SRC1:3][  imm4:4 ][DiR:1=1]
 //
@@ -184,36 +184,24 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
         if(MODE == M_IMM) { DST = ram[IMM5]; }
         else              {
           switch(FLG2) {
-            case 0: if(SRC1 >= MAX_RAM_SIZE ) goto invalid_read_mem;
-                    else                      DST = ram[SRC1];  break;
-            case 1: if(SRC1 >= MAX_ROM_SIZE ) goto invalid_read_mem;
-                    else                      DST = rom[SRC1];  break;
-            case 3: if(SRC1 >= MAX_MRAM_SIZE) goto invalid_read_mem;
-                    else                      DST = mram[SRC1]; break;
-
-            case 2: {
-              u16 vc = DST;
-              u32 i  = (u32)vc * MAX_VRAM_SIZE + SRC2;
-              if(vc >= MAX_VRAM_COUNT || i >= (u32)MAX_VRAM_COUNT * MAX_VRAM_SIZE)
-                goto invalid_read_mem;
-              cpu[DECODE_SRC1(ins)] = vram[i];
-            } break;
-
+              case 0: DST = ram [SRC1]; break;
+              case 1: DST = rom [SRC1]; break;
+              case 3: DST = mram[SRC1]; break;
+              case 2: {
+                u16 vc = DST;                              // first slot: vc
+                u32 i  = (u32)vc * MAX_VRAM_SIZE + SRC2;   // third slot: address
+                if (vc >= MAX_VRAM_COUNT || i >= (u32)MAX_VRAM_COUNT * MAX_VRAM_SIZE)
+                  goto invalid_read_mem;
+                cpu[DECODE_SRC1(ins)] = vram[i];           // second slot: destination
+              } break;
 
             default: LOGE("invalid NOT flag (%d) pc=0x%04X", FLG2, *pc); return ERR_INVALID_LDR_FLAG;
             }
           }
         } break;
 
-      case OP_STR: {
-        if(DST >= MAX_ROM_SIZE) goto invalid_write_mem;
-        else                    ram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1);
-      } break;
-
-      case OP_STM: {
-        if(DST >= MAX_MRAM_SIZE) goto invalid_write_mem;
-        else                     mram[DST] = ((MODE == M_IMM) ? IMM8 : SRC1);
-      } break;
+      case OP_STR: { ram [DST] = (MODE == M_IMM) ? IMM8 : SRC1; } break;
+      case OP_STM: { mram[DST] = (MODE == M_IMM) ? IMM8 : SRC1; } break;
 
       case OP_STV: {
         if(MODE == M_REG && (FLG2 & 2)) {           // 2 = SHFL, 3 = SHFR
@@ -247,21 +235,20 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
       }
 
       case OP_SYS: {
-        u8 SYSNUM = -1;
-        if      (MODE == M_IMM) { SYSNUM = SOP;                 }
-        else if((ins & 1) == 1) { DST    = SRC1 >> IMM4; break; }
-        else if((ins & 1) == 0) { DST    = SRC1 << IMM4; break; }
-        else                    { SYSNUM = DST;                 }
+        u8 SYSNUM;
+        if      (MODE == M_IMM)      SYSNUM = SOP;
+        else if((ins & 0xFF) == 0)   SYSNUM = DST;          // SYS reg
+        else/* SHFL / SHFR imm4 */ { DST = (ins & 1) ? SRC1 >> IMM4 : SRC1 << IMM4; break; }
 
         if(SYSNUM == SEXT) return cpu[R0];
 
         if(SYSNUM >= ARRLEN(_SYS) || _SYS[SYSNUM] == NULL) {
-          LOGE("invalid SYS number (0x%02X) pc=0x%04X", SOP, *pc);
+          LOGE("invalid SYS number (0x%02X) pc=0x%04X", SYSNUM, *pc);  // was SOP
           return ERR_INVALID_SYS_NUMBER;
         }
 
         u8 err = _SYS[SYSNUM]();
-        if(err != ERR_OK) return err;
+        if (err != ERR_OK) return err;
       } break;
 
       default: LOGE("invalid Opcode (0x%02X) pc=0x%04X", OP, *pc); return ERR_INVALID_OPCODE;
