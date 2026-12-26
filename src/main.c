@@ -344,6 +344,20 @@ int main(int argc, char **argv)
 
 #else
 
+// NOTE: add a little bit of garbage data to simulate a real hardware :V
+#ifdef AVM_POISON
+  LOGI("Adding a poison to simulate a real hardware LOL");
+  srand(time(NULL));
+  u8 *p = (u8 *)&avm;
+  for (size_t i = 0; i < sizeof(avm); i++) p[i] = rand();
+
+  avm.pc         = 0;
+  avm.rc         = 0;
+  avm.frame_done = false;
+  avm.frames     = 0;
+
+#endif // AVM_POISON
+
 #if defined(__ANDROID__)
 
   struct android_app *app = GetAndroidApp();

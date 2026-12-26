@@ -37,7 +37,7 @@ static void display(void)
   static int fps = 0;
   double now = GetTime();
   if(now - last >= 1.0) {
-    u16 cur = avm.vram[1][0];
+    u16 cur = avm.frames;
     fps = (int)((u16)(cur - prev) / (now - last) + 0.5);
     prev = cur;
     last = now;

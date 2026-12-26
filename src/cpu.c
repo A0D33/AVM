@@ -99,7 +99,6 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
     memcpy(avm.rom[b], rom_data[b], rom_size[b] * sizeof(u16));
   }
 
-  static bool frame_done = false;
   u16 *vram = &avm.vram[0][0];
   u16 *mram = avm.mram;
   u16 *cpu  = avm.cpu;
@@ -239,8 +238,6 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
           i     = (u32)vc * MAX_VRAM_SIZE + addr;    // addr may cross into next bank
           color = (MODE == M_IMM) ? IMM5 : SRC2;
 
-          if(i == MAX_VRAM_SIZE) frame_done = true;
-
           if(vc >= MAX_VRAM_COUNT || i >= (u32)MAX_VRAM_COUNT * MAX_VRAM_SIZE)
             goto invalid_write_mem;
         }
@@ -271,20 +268,20 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
     }
 
     if( is_gui ) {
-      if(++counter >= INS_PER_FRAME || frame_done) {
+      if(++counter >= INS_PER_FRAME || avm.frame_done) {
         display();
         counter    = 0;
-        frame_done = false;
+        avm.frame_done = false;
       }
     }
   }
 
   if( is_gui ) {
     while( true ) {
-      if(++counter >= INS_PER_FRAME || frame_done) {
+      if(++counter >= INS_PER_FRAME || avm.frame_done) {
         display();
         counter = 0;
-        frame_done = false;
+        avm.frame_done = false;
       }
     }
   }

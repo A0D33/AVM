@@ -75,8 +75,16 @@ static u8 _SLDR(void)
   return 0;
 }
 
+static u8 _SPRT(void)
+{
+  avm.frame_done = true;
+  ++avm.frames;
+  return 0;
+}
+
 #define BIND(SYS) [SYS] = _##SYS
 
 static u8 (*_SYS[])(void) = {
   BIND(SDMP), BIND(SBRK),/*BIND(SEXT),*/BIND(SINT), BIND(SLDR),
+  BIND(SPRT),
 };

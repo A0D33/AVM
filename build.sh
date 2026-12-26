@@ -3,6 +3,7 @@
 set -e
 
 TARGET_OS=Linux
+AVM_POISON=1
 BUILD_TYPE=Release
 CC=clang
 
@@ -16,6 +17,10 @@ OUTBIN=avm
 SRCS=( main.c )
 
 OBJS=()
+
+if [[ $AVM_POISON == 1 ]]; then
+  CFLAGS+=( -DAVM_POISON )
+fi
 
 if [[ "$TARGET_OS" = "Android" ]]; then
   ANDROID_API=29

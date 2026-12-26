@@ -40,6 +40,9 @@ static struct {
   u8  rc; // rom     counter
   u16 pc; // program counter
   u8  vc; // video   counter
+
+  bool frame_done;
+  u16  frames;
 } avm = { 0 };
 
 //             VRAM
@@ -110,7 +113,12 @@ typedef enum {
 } Error;
 
 typedef enum {
-  SDMP, SBRK, SEXT, SINT, SLDR,
+  SDMP = 0x00,
+  SBRK = 0x01,
+  SEXT = 0x02,
+  SINT = 0x03,
+  SLDR = 0x04,
+  SPRT = 0x08,
 } SYS_Number;
 
 typedef enum {
