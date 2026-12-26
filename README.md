@@ -1,6 +1,5 @@
 # AVM ( A0D33 VM :D )
-is a small 16-bit word-addressed little endian virtual machine written
-in C for learning CPU
+is a small 16-bit word-addressed, little endian rom format, VM written in C for learning CPU
 
 - Fixed-width 16-bit instructions, 8 registers
 - 128 KiB word-addressed memory
@@ -18,9 +17,11 @@ $ ./build.sh
 ```bash
 
 $ ./build/avm <rom-path.rom> [ --gui ]
-$ ./build/avm ./example/hello.rom      # print a "Hello, World!" string
-$ ./build/avm ./example/function.rom   # not a gui rom
-$ ./build/avm ./example/dot.rom --gui  # draw a red dot at  x:0 y:0
-$ ./build/avm ./example/line.rom --gui # draw a red horizontal line at x:0
+$ ./build/avm ./example/hello.rom            # print a "Hello, World!" string
+$ ./build/avm ./example/function.rom         # not a gui rom
+$ ./build/avm ./example/dot.rom --gui        # draw a red dot at  x:0 y:0
+$ ./build/avm ./example/line.rom --gui       # draw a red horizontal line at x:0
+$ ./build/avm ./example/triangle32.rom --gui # draw a rotated RGB triangle with 32 frame
+$ ./build/avm ./example/triangle16.rom --gui # draw a rotated RGB triangle with 16 frame
 
 ```

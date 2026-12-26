@@ -92,13 +92,14 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
   u8  *rc = &avm.rc;
 
   for (u8 b = 0; b < rom_count; b++) {
-    if (rom_size[b] >= MAX_ROM_SIZE - 1) {
+    if(rom_size[b] >= MAX_ROM_SIZE - 1) {
       LOGE("your rom is too large (%hu)", rom_size[b]);
       return ERR_ROM_TO_LARGE;
     }
     memcpy(avm.rom[b], rom_data[b], rom_size[b] * sizeof(u16));
   }
 
+  static bool frame_done = false;
   u16 *vram = &avm.vram[0][0];
   u16 *mram = avm.mram;
   u16 *cpu  = avm.cpu;
@@ -144,7 +145,7 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
             case 1: DST =      SRC1 - SRC2; break;
             case 2: DST = (u32)SRC1 * SRC2; break;
             // NOTE: iam not sure it would be better if just silent or crash
-            case 3: DST = SRC2 ? 0 : SRC1 / SRC2; break;
+            case 3: DST = SRC2 ? SRC1 / SRC2 : 0; break;
             default: LOGE("invalid ADD flag (%d) pc=0x%04X", FLG2, *pc); return ERR_INVALID_ADD_FLAG;
           }
         }
@@ -194,7 +195,7 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
             case 2: {
               u16 vc = DST;
               u32 i  = (u32)vc * MAX_VRAM_SIZE + SRC2;
-              if (vc >= MAX_VRAM_COUNT || i >= (u32)MAX_VRAM_COUNT * MAX_VRAM_SIZE)
+              if(vc >= MAX_VRAM_COUNT || i >= (u32)MAX_VRAM_COUNT * MAX_VRAM_SIZE)
                 goto invalid_read_mem;
               cpu[DECODE_SRC1(ins)] = vram[i];
             } break;
@@ -216,9 +217,9 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
       } break;
 
       case OP_STV: {
-        if (MODE == M_REG && (FLG2 & 2)) {           // 2 = SHFL, 3 = SHFR
+        if(MODE == M_REG && (FLG2 & 2)) {           // 2 = SHFL, 3 = SHFR
           u16 n = SRC2;
-          if (n > 15)       DST = 0;
+          if(n > 15)        DST = 0;
           else if (ins & 1) DST = SRC1 >> n;
           else              DST = SRC1 << n;
           break;                                     // leaves switch(OP)
@@ -227,8 +228,8 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
         u32 i;                                       // index into whole screen
         u16 color;
 
-        if (MODE == M_REG && FLG2 == 1) {            // STVP: X, CLR, Y
-          if (DST >= SCREEN_W || SRC2 >= SCREEN_H) goto invalid_write_mem;
+        if(MODE == M_REG && FLG2 == 1) {            // STVP: X, CLR, Y
+          if(DST >= SCREEN_W || SRC2 >= SCREEN_H) goto invalid_write_mem;
           i     = (u32)SRC2 * SCREEN_W + DST;
           color = SRC1;
         } else {                                     // STV
@@ -238,10 +239,11 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
           i     = (u32)vc * MAX_VRAM_SIZE + addr;    // addr may cross into next bank
           color = (MODE == M_IMM) ? IMM5 : SRC2;
 
-          if (vc >= MAX_VRAM_COUNT || i >= (u32)MAX_VRAM_COUNT * MAX_VRAM_SIZE)
+          if(i == MAX_VRAM_SIZE) frame_done = true;
+
+          if(vc >= MAX_VRAM_COUNT || i >= (u32)MAX_VRAM_COUNT * MAX_VRAM_SIZE)
             goto invalid_write_mem;
         }
-
         vram[i] = color;
         break;
 
@@ -249,36 +251,41 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
 
       case OP_SYS: {
         u8 SYSNUM = -1;
-        if       (MODE == M_IMM) { SYSNUM = SOP;                 }
-        else if ((ins & 1) == 1) { DST    = SRC1 >> IMM4; break; }
-        else if ((ins & 1) == 0) { DST    = SRC1 << IMM4; break; }
-        else                     { SYSNUM = DST;                 }
+        if      (MODE == M_IMM) { SYSNUM = SOP;                 }
+        else if((ins & 1) == 1) { DST    = SRC1 >> IMM4; break; }
+        else if((ins & 1) == 0) { DST    = SRC1 << IMM4; break; }
+        else                    { SYSNUM = DST;                 }
 
-        if (SYSNUM == SEXT) return cpu[R0];
+        if(SYSNUM == SEXT) return cpu[R0];
 
-        if (SYSNUM >= ARRLEN(_SYS) || _SYS[SYSNUM] == NULL) {
+        if(SYSNUM >= ARRLEN(_SYS) || _SYS[SYSNUM] == NULL) {
           LOGE("invalid SYS number (0x%02X) pc=0x%04X", SOP, *pc);
           return ERR_INVALID_SYS_NUMBER;
         }
 
         u8 err = _SYS[SYSNUM]();
-        if (err != ERR_OK) return err;
+        if(err != ERR_OK) return err;
       } break;
 
       default: LOGE("invalid Opcode (0x%02X) pc=0x%04X", OP, *pc); return ERR_INVALID_OPCODE;
     }
 
     if( is_gui ) {
-      if(++counter >= INS_PER_FRAME) {
+      if(++counter >= INS_PER_FRAME || frame_done) {
         display();
-        counter = 0;
+        counter    = 0;
+        frame_done = false;
       }
     }
   }
 
   if( is_gui ) {
     while( true ) {
-      if(++counter >= INS_PER_FRAME) { display(); counter = 0; }
+      if(++counter >= INS_PER_FRAME || frame_done) {
+        display();
+        counter = 0;
+        frame_done = false;
+      }
     }
   }
 

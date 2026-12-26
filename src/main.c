@@ -44,7 +44,7 @@ static u16 pixel(double v[3][2], double x, double y)
   double r    = edge(v[1], v[2], x, y) / area;
   double g    = edge(v[2], v[0], x, y) / area;
   double b    = edge(v[0], v[1], x, y) / area;
-  if (r < 0 || g < 0 || b < 0) return 0;
+  if(r < 0 || g < 0 || b < 0) return 0;
   return RGB565((int)(r * 255), (int)(g * 255), (int)(b * 255));
 }
 

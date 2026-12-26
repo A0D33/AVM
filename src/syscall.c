@@ -4,8 +4,8 @@ static u8 _SDMP(void)
   u16 chr = avm.cpu[R1];
 
   switch(fmt) {
-    case DNUM: printf("%d", chr);                             break;
-    case DHEX: printf("0x%02X", chr);                         break;
+    case DNUM: printf("%d", chr);     break;
+    case DHEX: printf("0x%02X", chr); break;
     case DCHR: {
       char c[2] = { DECODE_LO(chr), DECODE_HI(chr) };
       printf("%.*s", 2, c);
@@ -30,14 +30,14 @@ static u8 _SINT(void)
   u16 fmt = avm.cpu[R0];
   fflush(stdout);
 
-  if (fmt == DCHR) {
+  if(fmt == DCHR) {
     int c = getchar();
     avm.cpu[R0] = (c == EOF);          // status: 0 ok, 1 EOF
     avm.cpu[R1] = (c == EOF) ? 0 : (u8)c;
     return 0;
   }
 
-  if (fmt != DNUM && fmt != DHEX) {
+  if(fmt != DNUM && fmt != DHEX) {
     LOGE("invalid input format (0x%02X) pc=0x%04X", fmt, avm.pc);
     return ERR_INVALID_DMP_FORMAT;
   }
@@ -45,7 +45,7 @@ static u8 _SINT(void)
   char line[32];
   u16 status = 1, value = 0;          // default: EOF
 
-  if (fgets(line, sizeof(line), stdin) != NULL) {
+  if(fgets(line, sizeof(line), stdin) != NULL) {
     char *end;
     long v = strtol(line, &end, fmt == DHEX ? 16 : 10);
     bool ok = end != line && (*end == '\n' || *end == '\0')
@@ -65,7 +65,7 @@ static u8 _SLDR(void)
   u16 rc   = avm.cpu[R0];
   u16 addr = avm.cpu[R1];
 
-  if (rc >= MAX_ROM_COUNT || addr >= MAX_ROM_SIZE - 1) {
+  if(rc >= MAX_ROM_COUNT || addr >= MAX_ROM_SIZE - 1) {
     LOGE("invalid SLDR target (%d : 0x%04X)", rc, addr);
     return ERR_INVALID_MEMORY_ADDRESS;
   }
@@ -75,7 +75,8 @@ static u8 _SLDR(void)
   return 0;
 }
 
+#define BIND(SYS) [SYS] = _##SYS
+
 static u8 (*_SYS[])(void) = {
-  [SDMP] = _SDMP, [SBRK] = _SBRK, /* SEXT */ [SINT] = _SINT,
-  [SLDR] = _SLDR,
+  BIND(SDMP), BIND(SBRK),/*BIND(SEXT),*/BIND(SINT), BIND(SLDR),
 };

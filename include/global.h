@@ -22,7 +22,7 @@ typedef uint32_t u32;
 #define SCREEN_H          (320)
 #define MAX_VRAM_COUNT    2
 #define MAX_VRAM_SIZE     (SCREEN_W * SCREEN_H / MAX_VRAM_COUNT)
-#define INS_PER_FRAME     100000
+#define INS_PER_FRAME     3000000
 #define TARGET_FPS        60
 #define WINDOW_SCALE      2          // 240x320 -> 480x640
 
