@@ -380,16 +380,18 @@ int main(int argc, char **argv)
     LOGI("VM exiting with code %d", err_code);
     return 0;
   } else {
-    const int WIDTH  = SCREEN_W;
-    const int HEIGHT = SCREEN_H;
-    InitWindow(WIDTH, HEIGHT, "AVM");
+    InitWindow(SCREEN_W, SCREEN_H, "AVM");
     SetTargetFPS(TARGET_FPS);
 
-    while(!WindowShouldClose()) {
+    const char *msg = "No romset found :(";
+    int fontSize = 15;
+    int x = (SCREEN_W - MeasureText(msg, fontSize)) / 2;
+    int y = (SCREEN_H - fontSize) / 2;
+
+    while (!WindowShouldClose()) {
       BeginDrawing();
-        ClearBackground(BLACK);
-        DrawText("Romset with name at \"game/\" not found :(",
-            WIDTH/8.5, HEIGHT/2.0, 10, WHITE);
+      ClearBackground(BLACK);
+      DrawText(msg, x, y, fontSize, WHITE);
       EndDrawing();
     }
 
@@ -401,6 +403,7 @@ int main(int argc, char **argv)
   (void)argv;
   (void)dump;
   (void)pixel;
+  (void)read_rom;
   (void)internal_files_dir;
 
 #elif defined(__linux)
