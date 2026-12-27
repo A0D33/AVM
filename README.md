@@ -1,9 +1,9 @@
 # AVM ( A0D33 VM :D )
-is a small 16-bit word-addressed, little endian rom format, VM written in C for learning CPU
+is a small 16-bit word-addressed, little endian rom format, VM written in C for learning CPU.
 
 - Fixed-width 16-bit instructions, 8 registers
-- 128 KiB word-addressed memory
-- 80×48 VRAM ( for now ) with RGB565 color
+- 128 KiB word-addressed memory per ROM
+- 240x320 VRAM with RGB565 color format
 - Arithmetic, logic, shifts, branches, and function calls
 
 ## Requirements
