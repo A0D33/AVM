@@ -37,9 +37,8 @@
 // STVP reg   = [OP:4=0xA][M_REG:1=1][X  :3][CLR :3][Y   :3][FLG2:2=1]
 // SHFL reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=2]
 // SHFR reg   = [OP:4=0xA][M_REG:1=1][DST:3][SRC1:3][SRC2:3][FLG2:2=3]
-//
+// SYS  reg   = [OP:4=0xF][M_REG:1=1][SSR:3][         PAD:8=0        ]  // SSR = syscall number register
 // STM  reg   = [OP:4=0xB][M_REG:1=1][DST:3][SRC1:3][      PAD:5     ]
-// SYS  reg   = [OP:4=0xF][M_REG:1=1][SSR:3][        PAD :8          ]  // SSR = SYS mumber register
 //
 // -------------------------- IMM MODE -------------------------------
 // BWL  off11 = [OP:4=0x0][M_IMM:1=0][          off11:11             ]
@@ -54,18 +53,22 @@
 // BIZ  imm8  = [OP:4=0x9][M_IMM:1=0][CND:3][        imm8:8          ]
 // STV  imm5  = [OP:4=0xA][M_IMM:1=0][DST:3][VC  :3][     imm5:5     ]
 // STM  imm8  = [OP:4=0xB][M_IMM:1=0][DST:3][        imm8:8          ]
+// SYS  imm8  = [OP:4=0xF][M_IMM:1=0][        imm8:8          ][PAD:3]
+// SHFL imm4  = [OP:4=0xF][M_REG:1=1][DST:3][SRC1:3][ imm4:4][DIR:1=0]
+// SHFR imm4  = [OP:4=0xF][M_REG:1=1][DST:3][SRC1:3][ imm4:4][DIR:1=1]
 //
-// SYS  imm8  = [OP:4=0xf][M_IMM:1=0][        imm8:8          ][PAD:3]
-// SHFL imm4  = [OP:4=0xf][M_REG:1=1][DST:3][SRC1:3][  imm4:4 ][DiR:1=0]
-// SHFR imm4  = [OP:4=0xf][M_REG:1=1][DST:3][SRC1:3][  imm4:4 ][DiR:1=1]
+// WARNING: SYS reg and SHFL/SHFR imm4 share OP=0xF, M_REG=1.
+//          They are told apart by the low byte: 0x00 means SYS reg.
+//          So "SHFL Rd, R0, 0" cannot be encoded (it runs as SYS),
+//          use "MOV Rd, R0" instead.
 //
 // example:
 //   BIN: 0001  0       000   01000011
 //   ASM: MOV   M_IMM   R0    67
 //   HEX: 0x1043
 //
-//   BIN: 0010  1     010  001  000  00
-//   ASM: ADD   M_REG R2   R1   R0   PAD
+//   BIN: 0010  1      010  001  000  00
+//   ASM: ADD   M_REG  R2   R1   R0   FLG
 //   HEX: 0x2A20
 
 #include "global.h"
@@ -251,7 +254,7 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
         if(SYSNUM == SEXT) return cpu[R0];
 
         if(SYSNUM >= ARRLEN(_SYS) || _SYS[SYSNUM] == NULL) {
-          LOGE("invalid SYS number (0x%02X) pc=0x%04X", SYSNUM, *pc);  // was SOP
+          LOGE("invalid SYS number (0x%02X) pc=0x%04X", SYSNUM, *pc);
           return ERR_INVALID_SYS_NUMBER;
         }
 
