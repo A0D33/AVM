@@ -85,6 +85,13 @@ static void dump(const char *dumpPath, const u16 *data, size_t count)
   fclose(fp);
 }
 
+static u64 now_ms(void)
+{
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (u64)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
 static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
 {
 
@@ -105,6 +112,7 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
 
   u32 counter = 0;
 
+  u64 last = now_ms();
   for(*pc = START_ROM; *pc < rom_size[*rc]; ++(*pc)) {
     u16 *ram  = avm.ram[*rc];
     u16 *rom  = avm.rom[*rc];
@@ -254,10 +262,11 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
       default: LOGE("invalid Opcode (0x%02X) pc=0x%04X", OP, *pc); return ERR_INVALID_OPCODE;
     }
 
-    if( is_gui ) {
-      if(++counter >= INS_PER_FRAME || avm.frame_done) {
+    if( is_gui && (avm.frame_done || (++counter & 0x3FFF) == 0) ) {
+      u64 now = now_ms();
+      if(avm.frame_done || now - last >= 100) {
         display();
-        counter    = 0;
+        last = now;
         avm.frame_done = false;
       }
     }
@@ -265,11 +274,8 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
 
   if( is_gui ) {
     while( true ) {
-      if(++counter >= INS_PER_FRAME || avm.frame_done) {
-        display();
-        counter = 0;
-        avm.frame_done = false;
-      }
+      WaitTime(0.016);
+      display();
     }
   }
 

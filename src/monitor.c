@@ -14,7 +14,6 @@ static void monitor_close(void)
 static void monitor_open(void)
 {
   InitWindow(SCREEN_W * WINDOW_SCALE, SCREEN_H * WINDOW_SCALE, "AVM");
-  SetTargetFPS(TARGET_FPS);
 
   Image img = {
     .data    = avm.vram,

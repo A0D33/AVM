@@ -10,6 +10,7 @@ typedef int8_t   s8;
 typedef uint8_t  u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
+typedef uint64_t u64;
 
 #define MAX_REGISTER 8
 
@@ -44,6 +45,10 @@ static struct {
   bool frame_done;
   u16  frames;
 } avm = { 0 };
+
+static u16 *avm_data = NULL;
+static u32 avm_words = 0;
+
 
 //             VRAM
 //   * * * * * * * * * * * * *
@@ -118,7 +123,11 @@ typedef enum {
   SEXT = 0x02,
   SINT = 0x03,
   SLDR = 0x04,
+  STIM = 0x05,
   SPRT = 0x08,
+  SDRD = 0x09,
+  SBLT = 0x0A,
+  SFIL = 0x0B,
 } SYS_Number;
 
 typedef enum {

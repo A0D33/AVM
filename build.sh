@@ -2,8 +2,8 @@
 
 set -e
 
+AVM_POISON=${AVM_POISON:-1}
 TARGET_OS=Linux
-AVM_POISON=1
 BUILD_TYPE=Release
 CC=clang
 
@@ -20,6 +20,7 @@ OBJS=()
 
 if [[ $AVM_POISON == 1 ]]; then
   CFLAGS+=( -DAVM_POISON )
+  echo "INFO: Using poison"
 fi
 
 if [[ "$TARGET_OS" = "Android" ]]; then
@@ -37,6 +38,7 @@ elif [[ "$TARGET_OS" = "Linux" ]]; then
   LDFLAGS+=( -fPIC -lm -lraylib )
 else
   echo "ERROR: Unknwon target os $BUILD_TYPE"
+  exit 1
 fi
 
 if [[ "$BUILD_TYPE" = "Release" ]]; then

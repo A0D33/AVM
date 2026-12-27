@@ -3,6 +3,8 @@
 #include <libgen.h>
 #include <math.h>
 #include <stdio.h>
+#include <time.h>
+#include <sys/stat.h>
 
 #ifdef __ANDROID__
 #include <limits.h>
@@ -12,6 +14,7 @@ struct android_app *GetAndroidApp(void);
 
 #define ARRLEN(arr) ( sizeof((arr)) / sizeof((arr)[0]) )
 
+#include "romset.c"
 #include "cpu.c"
 
 #define BOX    44    // frame is BOX x BOX pixels
@@ -343,6 +346,8 @@ int main(int argc, char **argv)
   return 0;
 
 #else
+  static char out[4096];
+  setvbuf(stdout, out, _IOFBF, sizeof out);
 
 // NOTE: add a little bit of garbage data to simulate a real hardware :V
 #ifdef AVM_POISON
@@ -364,12 +369,17 @@ int main(int argc, char **argv)
 
   const char *external_files_dir = app->activity->externalDataPath;
   const char *internal_files_dir = app->activity->internalDataPath;
-  const char rom_path[PATH_MAX] = { 0 };
-  snprintf((char*)rom_path, sizeof(rom_path), "%s/game.rom", external_files_dir);
+  const char romset_path[PATH_MAX] = { 0 };
+  snprintf((char*)romset_path, sizeof(romset_path), "%s/game/", external_files_dir);
 
-  FILE *fp = fopen(rom_path, "rb");
-  if(fp == NULL) {
-
+  struct stat st;
+  if (stat(romset_path, &st) == 0 && S_ISDIR(st.st_mode)) {
+    RomSet set = { 0 };
+    if (!romset_load(romset_path, &set)) return 1;
+    u8 err_code =  run_rom(set.rom_data, set.rom_size, set.rom_count, true);
+    LOGI("VM exiting with code %d", err_code);
+    return 0;
+  } else {
     const int WIDTH  = SCREEN_W;
     const int HEIGHT = SCREEN_H;
     InitWindow(WIDTH, HEIGHT, "AVM");
@@ -378,7 +388,7 @@ int main(int argc, char **argv)
     while(!WindowShouldClose()) {
       BeginDrawing();
         ClearBackground(BLACK);
-        DrawText("Rom with name \"game.rom\" not found :(",
+        DrawText("Romset with name at \"game/\" not found :(",
             WIDTH/8.5, HEIGHT/2.0, 10, WHITE);
       EndDrawing();
     }
@@ -386,16 +396,6 @@ int main(int argc, char **argv)
     CloseWindow();
     return 0;
   }
-
-  u16 rom_data[MAX_ROM_SIZE] = { 0 };
-  u16 rom_size  = read_rom(fp, rom_data, MAX_ROM_SIZE - 1);
-  u16 rom_count = 1;
-  bool is_gui = true;
-  u16 *roms_data[MAX_ROM_COUNT] = { rom_data };
-  u16 roms_size[MAX_ROM_COUNT] = { rom_size };
-  u8 err_code = run_rom(roms_data, roms_size, rom_count, is_gui);
-
-  LOGI("VM exiting with code %d", err_code);
 
   (void)argc;
   (void)argv;
@@ -405,14 +405,31 @@ int main(int argc, char **argv)
 
 #elif defined(__linux)
   const char *program_name = basename(argv[0]);
-
-  if(argc < 2) {
-    fprintf(stderr, "Usage: %s <rom-path.rom> [ --gui ]\n", program_name);
+  if (argc < 2) {
+    fprintf(stderr,
+        "Usage: %s <ROM> [OPTIONS]\n"
+        "\n"
+        "Arguments:\n"
+        "  <ROM>    a .rom file or a ROM set directory\n"
+        "\n"
+        "Options:\n"
+        "  --gui    open a window for graphics output\n",
+        program_name);
     return 1;
   }
 
+  const char *GUI_FLAG = "--gui";
+
+  struct stat st;
+  if (argc > 1 && stat(argv[1], &st) == 0 && S_ISDIR(st.st_mode)) {
+    RomSet set = { 0 };
+    if (!romset_load(argv[1], &set)) return 1;
+    bool gui = argc > 2 && strcmp(argv[2], GUI_FLAG) == 0;
+    return run_rom(set.rom_data, set.rom_size, set.rom_count, gui);
+  }
+
   const char *rom_path = argv[1];
-  bool is_gui          = argc > 2 && strncmp(argv[2], "--gui", 5) == 0;
+  bool is_gui          = argc > 2 && strncmp(argv[2], GUI_FLAG, 5) == 0;
 
   FILE *fp = fopen(rom_path, "rb");
 
