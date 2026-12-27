@@ -112,6 +112,7 @@ typedef enum {
   ERR_INVALID_STV_FLAG,
   ERR_INVALID_BWL_FLAG,
   ERR_INVALID_LDR_FLAG,
+  ERR_INVALID_BIZ_FLAG,
 
   ERR_INVALID_MEMORY_ADDRESS,
   ERR_ROM_TO_LARGE,
@@ -210,9 +211,13 @@ typedef enum {
 #define ENCODE_MULR(dst, src1, src2) ( ENCODE_REG3(OP_ALU, dst, src1, src2) | 2 ) // 2 = MUL flag
 #define ENCODE_DIVR(dst, src1, src2) ( ENCODE_REG3(OP_ALU, dst, src1, src2) | 3 ) // 2 = DIV flag
 
+#define ENCODE_STBL(addr, src)  ( ENCODE_REG2(OP_BIZ, addr, src) | (0 << 4) | 1 )
+#define ENCODE_STBH(addr, src)  ( ENCODE_REG2(OP_BIZ, addr, src) | (1 << 4) | 1 )
+#define ENCODE_LDBL(dst, addr)  ( ENCODE_REG2(OP_BIZ, dst, addr) | (0 << 4) | 2 )
+#define ENCODE_LDBH(dst, addr)  ( ENCODE_REG2(OP_BIZ, dst, addr) | (1 << 4) | 2 )
+
 #define DECODE_OPCODE(ins)    ((  (ins) >> 12) & 0x0F )
 #define DECODE_MODE(ins)      ((  (ins) >> 11) & 0x01 )
-
 #define DECODE_SOP(ins)       ((  (ins) >> 3 ) & 0xFF )
 #define DECODE_FLG1(ins)      ((  (ins) >> 0 ) & 0x02 )
 #define DECODE_FLG2(ins)      ((  (ins) >> 0 ) & 0x03 )
@@ -225,7 +230,9 @@ typedef enum {
 #define DECODE_SRC1(ins)      ((  (ins) >> 5 ) & 0x07 )
 #define DECODE_SRC2(ins)      ((  (ins) >> 2 ) & 0x07 )
 #define DECODE_OFF11(ins)     (((((ins) >> 0 ) & 0x7FF) ^ 0x400) - 0x400)
+#define DECODE_LH(ins)        (( ((ins) >> 4 ) & 0x01 ) * 8 )
 
+#define LH          DECODE_LH(ins)
 #define SOP         DECODE_SOP(ins)
 #define FLG1        DECODE_FLG1(ins)
 #define FLG2        DECODE_FLG2(ins)

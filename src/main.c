@@ -55,6 +55,13 @@ int main(int argc, char **argv)
 {
 #if 0
   // DO NOT DELETE THIS!!!!
+  u16 rom18[] = {
+    ENCODE_IMM8(OP_MOV, R0, 0x43),
+    ENCODE_IMM8(OP_MOV, R1, 0x45),
+    ENCODE_IMM8(OP_MOV, R2, 0x0000),
+    ENCODE_STBL(        R2, R0),
+    ENCODE_STBH(        R2, R1),
+  };
 
   // call from other from rom
   // add8(N: R2), returns to rom 0 at address in R7

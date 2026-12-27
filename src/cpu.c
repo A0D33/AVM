@@ -31,7 +31,12 @@
 // LDP  reg   = [OP:4=0x8][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG2:2=1]
 // LDV  reg   = [OP:4=0x8][M_REG:1=1][VC :3][DST :3][ADDR:3][FLG2:2=2]
 // LDM  reg   = [OP:4=0x8][M_REG:1=1][DST:3][SRC1:3][PAD :3][FLG2:2=3]
-// BIZ  reg   = [OP:4=0x9][M_REG:1=1][DST:3][         PAD:8          ]
+//
+// BIZ  reg   = [OP:4=0x9][M_REG:1=1][CND:3][SRC1:3][PAD :3][FLG2:2=0]
+// STBl reg   = [OP:4=0x9][M_REG:1=1][ADDR:3][SRC :3][LH:1=0][PAD:2][FLG2:2=1]
+// STBh reg   = [OP:4=0x9][M_REG:1=1][ADDR:3][SRC :3][LH:1=1][PAD:2][FLG2:2=1]
+// LDBl reg   = [OP:4=0x9][M_REG:1=1][DST :3][ADDR:3][LH:1=0][PAD:2][FLG2:2=2]
+// LDBh reg   = [OP:4=0x9][M_REG:1=1][DST :3][ADDR:3][LH:1=1][PAD:2][FLG2:2=2]
 //
 // STV  reg   = [OP:4=0xA][M_REG:1=1][VC :3][SRC1:3][SRC2:3][FLG2:2=0]
 // STVP reg   = [OP:4=0xA][M_REG:1=1][X  :3][CLR :3][Y   :3][FLG2:2=1]
@@ -189,8 +194,22 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui)
       } break;
 
       case OP_BNZ: { if(DST != 0) *pc -=    ((MODE == M_IMM) ? IMM8 : SRC1); } break;
-      case OP_BIZ: { if(DST == 0) *pc +=    ((MODE == M_IMM) ? IMM8 : SRC1); } break;
-      case OP_LEA: {    DST     = *pc + 1 + ((MODE == M_IMM) ? IMM8 : SRC1); } break;
+      case OP_BIZ: {
+        if (MODE == M_IMM) { if (DST == 0) *pc += IMM8; break; }
+
+        // LH: 0 = low byte, 1 = high byte
+
+        switch (FLG2) {
+          case 0: if (DST == 0) *pc += SRC1; break;
+          case 1: ram[DST] = (ram[DST] & ~(0xFF << LH)) | ((SRC1 & 0xFF) << LH); break;
+          case 2: DST = (ram[SRC1] >> LH) & 0xFF; break;
+          default:
+            LOGE("invalid BIZ flag (%d) pc=0x%04X", FLG2, *pc);
+            return ERR_INVALID_BIZ_FLAG;
+        }
+      } break;
+
+      case OP_LEA: { DST = *pc + 1 + ((MODE == M_IMM) ? IMM8 : SRC1); } break;
       case OP_LDR: {
         if(MODE == M_IMM) { DST = ram[IMM5]; }
         else              {
