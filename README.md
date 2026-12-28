@@ -10,6 +10,7 @@ is a small 16-bit word-addressed, little endian rom format, VM written in C for 
 - Linux/Android OS
 - C compiler
 - Raylib
+- Ffmpeg ( Optional )
 
 ## Build
 ```bash
