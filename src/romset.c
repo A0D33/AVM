@@ -75,7 +75,7 @@ static bool romset_load(const char *dir, RomSet *set)
 
     u16 *buf = NULL;
     u32 words = 0;
-    bool ok = chip_read(f, max, &buf, &words) && words < MAX_ROM_SIZE - 1;
+    bool ok = chip_read(f, max, &buf, &words) && words < MAX_ROM_SIZE;
     fclose(f);
     if (!ok) {
       LOGE("failed to load code chip %u", n);
@@ -104,4 +104,3 @@ static bool romset_load(const char *dir, RomSet *set)
   }
   return true;
 }
-

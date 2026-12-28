@@ -31,22 +31,10 @@ static void display(void)
   if(!IsWindowReady()) monitor_open();
   if(WindowShouldClose()) exit(ERR_OK);
 
-  static double last = 0;
-  static u16 prev = 0;
-  static int fps = 0;
-  double now = GetTime();
-  if(now - last >= 1.0) {
-    u16 cur = avm.frames;
-    fps = (int)((u16)(cur - prev) / (now - last) + 0.5);
-    prev = cur;
-    last = now;
-  }
-
   UpdateTexture(screen, avm.vram);
 
   BeginDrawing();
     ClearBackground(BLACK);
     DrawTextureEx(screen, (Vector2){ 0, 0 }, 0.0f, WINDOW_SCALE, WHITE);
-    DrawText(TextFormat("FPS %d", fps), 8, 8, 20, WHITE);
   EndDrawing();
 }

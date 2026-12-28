@@ -14,7 +14,7 @@ typedef uint64_t u64;
 
 #define MAX_REGISTER 8
 
-#define MAX_RAM_SIZE      (UINT16_MAX + 1)
+#define MAX_RAM_SIZE      (UINT16_MAX + 1) // UINT16_MAX is ( 65535 )
 #define MAX_ROM_SIZE      MAX_RAM_SIZE
 #define MAX_ROM_COUNT     10
 #define START_ROM         0x000000
@@ -88,7 +88,7 @@ typedef enum {
   OP_STR = 0x6,  // store RAM
   OP_LEA = 0x7,  // Load effective address ( Pointer )
   OP_LDR = 0x8,  // Load register ( Dereference )
-  OP_BIZ = 0x9,  // Branch if     zero
+  OP_BIZ = 0x9,  // Branch if zero
   OP_STV = 0xA,  // store VRAM ( Video RAM )
   OP_STM = 0xB,  // store MRAM ( Music RAM )
 
@@ -96,6 +96,9 @@ typedef enum {
   OP_SYS = 0xf,  // syscall
 } Opcode;
 
+// NOTE: I think it may be better not to standardize these error codes,
+//       because there are actually too many of them. For consistency
+//       and simplicity, we don't want to handle that many error codes.
 typedef enum {
   ERR_OK = 0,
   ERR_BREAKPOINT,
@@ -132,7 +135,9 @@ typedef enum {
 } SYS_Number;
 
 typedef enum {
-  DNUM, DCHR, DHEX,
+  DNUM = 0x0,
+  DCHR = 0x1,
+  DHEX = 0x2,
 } DMP_Format;
 
 typedef enum {
@@ -142,7 +147,8 @@ typedef enum {
 #define LR R7
 
 typedef enum {
-  M_IMM, M_REG,
+  M_IMM = 0x0,
+  M_REG = 0x1,
 } Mode;
 
 #define ENCODE_HI(c)  ( ((c) & 0xFF) << 8 )
