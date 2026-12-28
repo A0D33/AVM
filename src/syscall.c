@@ -1,3 +1,5 @@
+// TODO: if possible, make these syscalls not depend on endianness
+
 static u8 _SDMP(void)
 {
   u16 fmt = avm.cpu[R0];
@@ -65,7 +67,7 @@ static u8 _SLDR(void)
   u16 rc   = avm.cpu[R0];
   u16 addr = avm.cpu[R1];
 
-  if(rc >= MAX_ROM_COUNT || addr >= MAX_ROM_SIZE - 1) {
+  if(rc >= MAX_ROM_COUNT) {
     LOGE("invalid SLDR target (%d : 0x%04X)", rc, addr);
     return ERR_INVALID_MEMORY_ADDRESS;
   }
@@ -84,9 +86,7 @@ static u8 _STIM(void)
   u64 ms = (u64)t.tv_sec * 1000 + t.tv_nsec / 1000000;
   if (!start) start = ms;
 
-  u32 up = (u32)(ms - start);
-  avm.cpu[R0] = (u16)up;
-  avm.cpu[R1] = (u16)(up >> 16);
+  avm.cpu[R0] = (u16)(ms - start);
   return 0;
 }
 
