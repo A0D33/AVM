@@ -6,8 +6,8 @@ static u8 _SDMP(void)
   u16 chr = avm.cpu[R1];
 
   switch(fmt) {
-    case DNUM: printf("%d", chr);     break;
-    case DHEX: printf("0x%02X", chr); break;
+    case DNUM: printf("%d", chr); break;
+    case DHEX: printf("%X", chr); break;
     case DCHR: {
       char c[2] = { DECODE_LO(chr), DECODE_HI(chr) };
       printf("%.*s", 2, c);
@@ -23,7 +23,7 @@ static u8 _SDMP(void)
 
 static u8 _SBRK(void)
 {
-  LOGI("Breakpoint at (0x%04X : %d)", avm.pc, avm.rc);
+  LOGI("Breakpoint at (pc=0x%04X : rc=%d)", avm.pc, avm.rc);
   return ERR_BREAKPOINT;
 }
 
@@ -77,16 +77,11 @@ static u8 _SLDR(void)
   return 0;
 }
 
+static u64 start_ms = 0;
+
 static u8 _STIM(void)
 {
-  struct timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
-
-  static u64 start = 0;
-  u64 ms = (u64)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-  if (!start) start = ms;
-
-  avm.cpu[R0] = (u16)(ms - start);
+  avm.cpu[R0] = (u16)(now_ms() - start_ms);
   return 0;
 }
 

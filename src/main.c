@@ -55,13 +55,22 @@ int main(int argc, char **argv)
 {
 #if 0
   // DO NOT DELETE THIS!!!!
+  u16 rom19[] = {
+    ENCODE_IMM8(OP_MOV, R1, 200),
+    ENCODE_IMM8(OP_MOV, R2, 100),
+    ENCODE_IMM8(OP_MOV, R3, 0x1F),
+    ENCODE_STVP(        R1, R2, R3),
+    ENCODE_LDVP(        R0, R1, R2),
+    ENCODE_SYS(SEXT),
+  }; (void)rom19;
+
   u16 rom18[] = {
     ENCODE_IMM8(OP_MOV, R0, 0x43),
     ENCODE_IMM8(OP_MOV, R1, 0x45),
     ENCODE_IMM8(OP_MOV, R2, 0x0000),
     ENCODE_STBL(        R2, R0),
     ENCODE_STBH(        R2, R1),
-  };
+  }; (void)rom18;
 
   // call from other from rom
   // add8(N: R2), returns to rom 0 at address in R7
@@ -330,6 +339,7 @@ int main(int argc, char **argv)
   (void)argv;
   (void)read_rom;
   (void)dump;
+  (void)romset_load;
 
 #define INIT_ROM(_rom)                                \
   u16 rom[MAX_ROM_SIZE] = { 0 };                      \
@@ -338,15 +348,16 @@ int main(int argc, char **argv)
 
 #define DUMP_ROM(rom) dump("example/" #rom ".rom", rom, rom_size)
 
-  INIT_ROM(triangle32);
-  DUMP_ROM(triangle32);
+  INIT_ROM(rom19);
+  DUMP_ROM(rom19);
 
-  bool is_gui = true;
+  bool is_gui    = true;
+  bool is_poison = false;
 
   u16 *roms_data[] = { rom };
   u16 roms_size[]  = { rom_size };
 
-  u8 err_code = run_rom(roms_data, roms_size, ARRLEN(roms_data), is_gui);
+  u8 err_code = run_rom(roms_data, roms_size, ARRLEN(roms_data), is_gui, is_poison);
 
   LOGI("VM exiting with code %d", err_code);
 
@@ -355,20 +366,6 @@ int main(int argc, char **argv)
 #else
   static char out[4096];
   setvbuf(stdout, out, _IOFBF, sizeof out);
-
-// NOTE: add a little bit of garbage data to simulate a real hardware :V
-#ifdef AVM_POISON
-  LOGI("Adding a poison to simulate a real hardware LOL");
-  srand(time(NULL));
-  u8 *p = (u8 *)&avm;
-  for (size_t i = 0; i < sizeof(avm); i++) p[i] = rand();
-
-  avm.pc         = 0;
-  avm.rc         = 0;
-  avm.frame_done = false;
-  avm.frames     = 0;
-
-#endif // AVM_POISON
 
 #if defined(__ANDROID__)
 
@@ -383,7 +380,8 @@ int main(int argc, char **argv)
   if (stat(romset_path, &st) == 0 && S_ISDIR(st.st_mode)) {
     RomSet set = { 0 };
     if (!romset_load(romset_path, &set)) return 1;
-    u8 err_code =  run_rom(set.rom_data, set.rom_size, set.rom_count, true);
+    // Android default is gui and without poison
+    u8 err_code =  run_rom(set.rom_data, set.rom_size, set.rom_count, true, false);
     LOGI("VM exiting with code %d", err_code);
     return 0;
   } else {
@@ -423,44 +421,52 @@ int main(int argc, char **argv)
         "  <ROM>    a .rom file or a ROM set directory\n"
         "\n"
         "Options:\n"
-        "  --gui    open a window for graphics output\n",
+        "  --gui       open a window for graphics output\n"
+        "  --poison    adding a garbage data to the VM state to simulate a real hardware\n",
         program_name);
     return 1;
   }
 
-  const char *GUI_FLAG = "--gui";
+  const char *GUI_FLAG    = "--gui";
+  const char *POISON_FLAG = "--poison";
+  const char *ROM_PATH    = argv[1];
+  bool is_gui    = false;
+  bool is_poison = false;
+  bool is_romset = false;
+  u8   err_code  = ERR_OK;
+  struct stat st = { 0 };
 
-  struct stat st;
-  if (argc > 1 && stat(argv[1], &st) == 0 && S_ISDIR(st.st_mode)) {
+  for(int i = 2; i < argc; ++i) {
+         if(strcmp(argv[i], GUI_FLAG)    == 0) { is_gui    = true;                              }
+    else if(strcmp(argv[i], POISON_FLAG) == 0) { is_poison = true;                              }
+    else                                       { LOGE("Unknown Options %s", argv[i]); return 1; }
+  }
+
+  if(stat(ROM_PATH, &st) == 0 && S_ISDIR(st.st_mode)) is_romset = true;
+
+  if(is_romset) {
     RomSet set = { 0 };
-    if (!romset_load(argv[1], &set)) return 1;
-    bool gui = argc > 2 && strcmp(argv[2], GUI_FLAG) == 0;
-    return run_rom(set.rom_data, set.rom_size, set.rom_count, gui);
+    if (!romset_load(ROM_PATH, &set)) return 1;
+    err_code = run_rom(set.rom_data, set.rom_size, set.rom_count, is_gui, is_poison);
+  } else {
+    FILE *fp = fopen(ROM_PATH, "rb");
+
+    if(fp == NULL) {
+      fprintf(stderr, "%s: failed to open %s : %s\n", program_name, ROM_PATH, strerror(errno));
+      return 1;
+    }
+
+    u16 rom[MAX_ROM_SIZE] = { 0 };
+    u16 rom_size = read_rom(fp, rom, MAX_ROM_SIZE - 1);
+    u16 *roms[]     = { rom      };
+    u16 roms_size[] = { rom_size };
+
+    err_code = run_rom(roms, roms_size, ARRLEN(roms_size), is_gui, is_poison);
+
+    fclose(fp);
   }
 
-  const char *rom_path = argv[1];
-  bool is_gui          = argc > 2 && strncmp(argv[2], GUI_FLAG, 5) == 0;
-
-  FILE *fp = fopen(rom_path, "rb");
-
-  if(fp == NULL) {
-    fprintf(stderr, "%s: failed to open %s : %s\n", program_name, rom_path, strerror(errno));
-    return 1;
-  }
-
-  u16 rom[MAX_ROM_SIZE] = { 0 };
-
-  u16 rom_size = read_rom(fp, rom, MAX_ROM_SIZE - 1);
-
-  u16 *roms[]     = { rom      };
-  u16 roms_size[] = { rom_size };
-
-  u8 err_code = run_rom(roms, roms_size, ARRLEN(roms_size), is_gui);
   LOGI("VM exiting with code %d", err_code);
-
-  fclose(fp);
-
-  // for (u8 r = 0; r < 5; ++r) LOGI("R%d = %d", r, cpu[r]);
   return err_code;
 
   (void)dump;

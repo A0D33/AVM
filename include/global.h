@@ -116,6 +116,7 @@ typedef enum {
   ERR_INVALID_BWL_FLAG,
   ERR_INVALID_LDR_FLAG,
   ERR_INVALID_BIZ_FLAG,
+  ERR_INVALID_LEA_FLAG,
 
   ERR_INVALID_MEMORY_ADDRESS,
   ERR_ROM_TO_LARGE,
@@ -196,7 +197,7 @@ typedef enum {
 #define ENCODE_LDV(vc, dst, addr)    ( ENCODE_REG3(OP_LDR, vc, dst, addr)   | 2 ) // 2 = LDV flag
 #define ENCODE_LDM(dst, src1)        ( ENCODE_REG2(OP_LDR, dst, src1)       | 3 ) // 3 = LDM flag
 
-#define ENCODE_STVP(x, y, color)     ( ENCODE_REG3(OP_STV, x, color, y)     | 1 )
+#define ENCODE_STVP(x, y, color)     ( ENCODE_REG3(OP_STV, x, y, color)     | 1 )
 #define ENCODE_SHLR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 2 ) // 2 = SHLR flag
 #define ENCODE_SHRR(dst, src1, src2) ( ENCODE_REG3(OP_STV, dst, src1, src2) | 3 ) // 3 = SHRR flag
 #define ENCODE_SHLI(dst, src1, imm4) \
@@ -221,6 +222,8 @@ typedef enum {
 #define ENCODE_STBH(addr, src)  ( ENCODE_REG2(OP_BIZ, addr, src) | (1 << 4) | 1 )
 #define ENCODE_LDBL(dst, addr)  ( ENCODE_REG2(OP_BIZ, dst, addr) | (0 << 4) | 2 )
 #define ENCODE_LDBH(dst, addr)  ( ENCODE_REG2(OP_BIZ, dst, addr) | (1 << 4) | 2 )
+
+#define ENCODE_LDVP(dst, X, Y)  ( ENCODE_REG3(OP_LEA, dst, X, Y) | 1 )
 
 #define DECODE_OPCODE(ins)    ((  (ins) >> 12) & 0x0F )
 #define DECODE_MODE(ins)      ((  (ins) >> 11) & 0x01 )

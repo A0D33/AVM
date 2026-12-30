@@ -2,7 +2,6 @@
 
 set -e
 
-AVM_POISON=${AVM_POISON:-1}
 TARGET_OS=${TARGET_OS:-Linux}
 BUILD_TYPE=${BUILD_TYPE:-Release}
 CC=clang
@@ -18,11 +17,6 @@ OUTBIN=avm
 SRCS=( main.c )
 
 OBJS=()
-
-if [[ $AVM_POISON == 1 ]]; then
-  CFLAGS+=( -DAVM_POISON )
-  echo "INFO: Using poison"
-fi
 
 if [[ "$TARGET_OS" = "Android" ]]; then
   ANDROID_API=29
@@ -46,7 +40,7 @@ echo "INFO: Targeting OS \"$TARGET_OS\""
 echo "INFO: Build type \"$BUILD_TYPE\""
 
 if [[ "$BUILD_TYPE" = "Release" ]]; then
-  CFLAGS+=( -O2 -flto -march=native -ffast-math -D__NO_LOG__ )
+  CFLAGS+=( -O2 -flto -march=native -ffast-math )
   LDFLAGS+=( -s )
 elif [[ "$BUILD_TYPE" = "Debug" ]]; then
   CFLAGS+=( -O0 -ggdb -fsanitize=address )
