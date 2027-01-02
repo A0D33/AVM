@@ -7,12 +7,15 @@ static Texture2D screen = { 0 };
 
 static void monitor_close(void)
 {
+  if(!IsWindowReady()) return;
   UnloadTexture(screen);
   CloseWindow();
 }
 
 static void monitor_open(void)
 {
+  if(IsWindowReady()) return;
+  SetTraceLogLevel(LOG_WARNING);
   InitWindow(SCREEN_W * WINDOW_SCALE, SCREEN_H * WINDOW_SCALE, "AVM");
 
   Image img = {
@@ -23,7 +26,12 @@ static void monitor_open(void)
     .format  = PIXELFORMAT_UNCOMPRESSED_R5G6B5,
   };
   screen = LoadTextureFromImage(img);
-  atexit(monitor_close);
+
+  static bool monitor_atexit = false;
+  if(!monitor_atexit) {
+    atexit(monitor_close);
+    monitor_atexit = true;
+  }
 }
 
 static void display(void)

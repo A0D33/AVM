@@ -94,33 +94,28 @@ static u64 now_ms(void)
 #include "monitor.c"
 #include "syscall.c"
 
-static void dump(const char *dumpPath, const u16 *data, size_t count)
-{
-  FILE *fp = fopen(dumpPath, "wb");
-  if(fp == NULL) return;
-
-  for(size_t i = 0; i < count; i++) {
-    fputc(DECODE_LO(data[i]), fp);
-    fputc(DECODE_HI(data[i]), fp);
-  }
-
-  fclose(fp);
-}
-
-static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui, bool is_poison)
+static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_poison)
 {
 
-  if(is_poison) {
+  u16 *__data  = avm.data;
+  u32  __words = avm.words;
+
+  if( is_poison ) {
     LOGI("Adding a poison to simulate a real hardware LOL :V");
     srand(time(NULL));
     u8 *p = (u8 *)&avm;
     for (size_t i = 0; i < sizeof(avm); i++) p[i] = rand();
   }
 
+  avm.data  = __data;
+  avm.words = __words;
+
   avm.pc         = 0;
   avm.rc         = 0;
   avm.frame_done = false;
   avm.frames     = 0;
+  avm.gfx_open   = false;
+  avm.audio_open = false;
   u16 *pc = &avm.pc;
   u8  *rc = &avm.rc;
 
@@ -215,12 +210,12 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui, bool
 
       case OP_BNZ: { if(DST != 0) *pc -= ((MODE == M_IMM) ? IMM8 : SRC1); } break;
       case OP_BIZ: {
-        if (MODE == M_IMM) { if (DST == 0) *pc += IMM8; break; }
+        if(MODE == M_IMM) { if(DST == 0) *pc += IMM8; break; }
 
         // LH: 0 = low byte, 1 = high byte
 
         switch (FLG2) {
-          case 0/*BIZr*/: if (DST == 0) *pc += SRC1; break;
+          case 0/*BIZr*/: if(DST == 0) *pc += SRC1; break;
           case 1/*SRB */: ram[DST] = (ram[DST] & ~(0xFF << LH)) | ((SRC1 & 0xFF) << LH); break;
           case 2/*LRB */: DST = (ram[SRC1] >> LH) & 0xFF; break;
           default:
@@ -261,8 +256,7 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui, bool
               case 2/*LDVr*/: {
                 u16 vc = DST;                              // first slot: vc
                 u32 i  = (u32)vc * MAX_VRAM_SIZE + SRC2;   // third slot: address
-                if (vc >= MAX_VRAM_COUNT || i >= (u32)MAX_VRAM_COUNT * MAX_VRAM_SIZE)
-                  goto invalid_read_mem;
+                if(vc >= MAX_VRAM_COUNT || i >= (u32)MAX_VRAM_COUNT * MAX_VRAM_SIZE) goto invalid_read_mem;
                 cpu[DECODE_SRC1(ins)] = vram[i];           // second slot: destination
               } break;
 
@@ -317,7 +311,13 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui, bool
         else if((ins & 0xFF) == 0)   SYSNUM = DST;          // SYS reg
         else/* SHFL / SHFR imm4 */ { DST = (ins & 1) ? SRC1 >> IMM4 : SRC1 << IMM4; break; }
 
-        if(SYSNUM == SEXT) return cpu[R0];
+        if(SYSNUM == SEXT) {
+          avm.gfx_open = false;
+          avm.audio_open = false;
+          monitor_close();
+          speaker_close();
+          return cpu[R0];
+        }
 
         if(SYSNUM >= ARRLEN(_SYS) || _SYS[SYSNUM] == NULL) {
           LOGE("invalid SYS number (0x%02X) pc=0x%04X", SYSNUM, *pc);
@@ -325,18 +325,16 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui, bool
         }
 
         u8 err = _SYS[SYSNUM]();
-        if (err != ERR_OK) return err;
+        if(err != ERR_OK) return err;
       } break;
 
       default: LOGE("invalid Opcode (0x%02X) pc=0x%04X", OP, *pc); return ERR_INVALID_OPCODE;
     }
 
-    if (avm.frame_done || (++counter & 0x3FFF) == 0) {
-      play();                          // runs with or without a window
-
-      if( is_gui ) {
+    if(avm.frame_done || (++counter & 0x3FFF) == 0) {
+      if(avm.gfx_open) {
         now = now_ms();
-        if (avm.frame_done || now - last >= 100) {
+        if(avm.frame_done || now - last >= 100) {
           display();
           last = now;
         }
@@ -345,12 +343,11 @@ static u8 run_rom(u16 **rom_data, u16 *rom_size, u8 rom_count, bool is_gui, bool
     }
   }
 
+  if(!avm.gfx_open && !avm.audio_open) return ERR_OK;
+
   while( true ) {
-    if( is_gui ) {
-      WaitTime(0.016);
-      display();
-    }
-    play();
+    WaitTime(0.016);
+    if(avm.gfx_open) display();
   }
 
   return ERR_OK;

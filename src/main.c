@@ -6,21 +6,16 @@
 #include <time.h>
 #include <sys/stat.h>
 
-#ifdef __ANDROID__
-#include <limits.h>
-#include <android_native_app_glue.h>
-struct android_app *GetAndroidApp(void);
-#endif // __ANDROID__
-
 #define ARRLEN(arr) ( sizeof((arr)) / sizeof((arr)[0]) )
 
 #include "romset.c"
 #include "cpu.c"
 
+#if 0
 #define BOX    44    // frame is BOX x BOX pixels
 #define FRAMES 32    // frames per full turn
 #define RADIUS 21.5  //
-#define CODE   48    // number of instructions, data starts here
+#define CODE   52    // number of instructions, data starts here
 #define SCALE  5
 #define SIDE   (BOX * SCALE)
 #define PUT    ENCODE_REG3(OP_STV, R0, R1, R3), ENCODE_ADDI(R1, R1, 1)
@@ -51,9 +46,28 @@ static u16 pixel(double v[3][2], double x, double y)
   return RGB565((int)(r * 255), (int)(g * 255), (int)(b * 255));
 }
 
+static void dump(const char *dumpPath, const u16 *data, size_t count)
+{
+  char dir[PATH_MAX];
+  snprintf(dir, sizeof dir, "%s", dumpPath);
+  mkdir(dirname(dir), 0755);
+
+  FILE *fp = fopen(dumpPath, "wb");
+  if(fp == NULL) {
+    LOGE("failed to open %s: %s", dumpPath, strerror(errno));
+    return;
+  }
+
+  for(size_t i = 0; i < count; i++) {
+    fputc(DECODE_LO(data[i]), fp);
+    fputc(DECODE_HI(data[i]), fp);
+  }
+
+  fclose(fp);
+}
+
 int main(int argc, char **argv)
 {
-#if 0
   // DO NOT DELETE THIS!!!!
   u16 rom19[] = {
     ENCODE_IMM8(OP_MOV, R1, 200),
@@ -96,41 +110,45 @@ int main(int argc, char **argv)
   u16 triangle16[CODE + FRAMES * BOX * BOX] = { 0 };
 
   const u16 code[CODE] = {
-    /*  0 */ ENCODE_IMM8(OP_LEA, R2, CODE - 1),      // R2 = first frame
-    /*  1 */ ENCODE_IMM8(OP_MOV, R6, FRAMES),
-    /*  2 */ ENCODE_IMM8(OP_MOV, R1, ORIGIN >> 8),   // R1 = VRAM address
-    /*  3 */ ENCODE_SHLI(        R1, R1, 8),
-    /*  4 */ ENCODE_IMM8(OP_MOV, R0, ORIGIN & 0xFF),
-    /*  5 */ ENCODE_ADDR(        R1, R1, R0),
-    /*  6 */ ENCODE_IMM8(OP_MOV, R0, 0),
-    /*  7 */ ENCODE_IMM8(OP_MOV, R5, BOX),
-    /*  8 */ ENCODE_IMM8(OP_MOV, R7, SCALE),          // repeat each row
-    /*  9 */ ENCODE_IMM8(OP_MOV, R4, BOX),
-    /* 10 */ ENCODE_LDP(         R3, R2),             // pixel from ROM
-    /* 11 */ PUT, PUT, PUT, PUT, PUT,                 // 11..20: SCALE times
-    /* 21 */ ENCODE_ADDI(        R2, R2, 1),
-    /* 22 */ ENCODE_SUBI(        R4, R4, 1),
-    /* 23 */ ENCODE_IMM8(OP_BNZ, R4, 14),             // to 10
-    /* 24 */ ENCODE_ADDI(        R1, R1, SCREEN_W - SIDE),
-    /* 25 */ ENCODE_SUBI(R2, R2, 8), ENCODE_SUBI(R2, R2, 8),   // rewind 44
-    /* 26 */ ENCODE_SUBI(R2, R2, 8), ENCODE_SUBI(R2, R2, 8),
-    /* 27 */ ENCODE_SUBI(R2, R2, 8), ENCODE_SUBI(R2, R2, 4),
-    /* 28 */ ENCODE_SUBI(R7, R7, 1),
-    /* 29 */ ENCODE_IMM8(OP_BNZ, R7, 24),                      // to 9
-    /* 30 */ ENCODE_ADDI(R2, R2, 22), ENCODE_ADDI(R2, R2, 22), // next row
-    /* 31 */ ENCODE_SUBI(R5, R5, 1),
-    /* 32 */ ENCODE_IMM8(OP_BNZ, R5, 29),                      // to 8
-    /* 33 */ ENCODE_IMM8(OP_MOV, R4, 2),                       // delay
-    /* 34 */ ENCODE_IMM8(OP_MOV, R5, 195),
-    /* 35 */ ENCODE_SHLI(R5, R5, 8),
-    /* 36 */ ENCODE_SUBI(R5, R5, 1),
-    /* 37 */ ENCODE_IMM8(OP_BNZ, R5, 2),
-    /* 38 */ ENCODE_SUBI(R4, R4, 1),
-    /* 39 */ ENCODE_IMM8(OP_BNZ, R4, 6),
-    /* 40 */ ENCODE_SUBI(R6, R6, 1),
-    /* 41 */ ENCODE_IMM8(OP_BIZ, R6, 1),
-    /* 42 */ ENCODE_BWL(-45),                                  // next frame (2)
-    /* 43 */ ENCODE_BWL(-48),
+    /*  0 */ ENCODE_IMM8(OP_MOV, R0, DEV_GFX),
+    /*  1 */ ENCODE_IMM8(OP_MOV, R1, true),
+    /*  2 */ ENCODE_SYS(SDEV),
+    /*  3 */ ENCODE_IMM8(OP_LEA, R2, CODE - 4),      // R2 = first frame
+    /*  4 */ ENCODE_IMM8(OP_MOV, R6, FRAMES),
+    /*  5 */ ENCODE_IMM8(OP_MOV, R1, ORIGIN >> 8),   // R1 = VRAM address
+    /*  6 */ ENCODE_SHLI(        R1, R1, 8),
+    /*  7 */ ENCODE_IMM8(OP_MOV, R0, ORIGIN & 0xFF),
+    /*  8 */ ENCODE_ADDR(        R1, R1, R0),
+    /*  9 */ ENCODE_IMM8(OP_MOV, R0, 0),
+    /* 10 */ ENCODE_IMM8(OP_MOV, R5, BOX),
+    /* 11 */ ENCODE_IMM8(OP_MOV, R7, SCALE),          // repeat each row
+    /* 21 */ ENCODE_IMM8(OP_MOV, R4, BOX),
+    /* 22 */ ENCODE_LDP(         R3, R2),             // pixel from ROM
+    /* 23 */ PUT, PUT, PUT, PUT, PUT,                 // 11..20: SCALE times
+    /* 24 */ ENCODE_ADDI(        R2, R2, 1),
+    /* 25 */ ENCODE_SUBI(        R4, R4, 1),
+    /* 26 */ ENCODE_IMM8(OP_BNZ, R4, 14),             // to 10
+    /* 27 */ ENCODE_ADDI(        R1, R1, SCREEN_W - SIDE),
+    /* 28 */ ENCODE_SUBI(R2, R2, 8), ENCODE_SUBI(R2, R2, 8),   // rewind 44
+    /* 29 */ ENCODE_SUBI(R2, R2, 8), ENCODE_SUBI(R2, R2, 8),
+    /* 30 */ ENCODE_SUBI(R2, R2, 8), ENCODE_SUBI(R2, R2, 4),
+    /* 31 */ ENCODE_SUBI(R7, R7, 1),
+    /* 32 */ ENCODE_IMM8(OP_BNZ, R7, 24),                      // to 9
+    /* 33 */ ENCODE_ADDI(R2, R2, 22), ENCODE_ADDI(R2, R2, 22), // next row
+    /* 34 */ ENCODE_SUBI(R5, R5, 1),
+    /* 35 */ ENCODE_IMM8(OP_BNZ, R5, 29),                      // to 8
+    /* 36 */ ENCODE_SYS(SPRT),
+    /* 37 */ ENCODE_IMM8(OP_MOV, R4, 2),                       // delay
+    /* 38 */ ENCODE_IMM8(OP_MOV, R5, 195),
+    /* 39 */ ENCODE_SHLI(R5, R5, 8),
+    /* 40 */ ENCODE_SUBI(R5, R5, 1),
+    /* 41 */ ENCODE_IMM8(OP_BNZ, R5, 2),
+    /* 42 */ ENCODE_SUBI(R4, R4, 1),
+    /* 43 */ ENCODE_IMM8(OP_BNZ, R4, 6),
+    /* 44 */ ENCODE_SUBI(R6, R6, 1),
+    /* 45 */ ENCODE_IMM8(OP_BIZ, R6, 1),
+    /* 46 */ ENCODE_BWL(-46),                                  // next frame (2)
+    /* 47 */ ENCODE_BWL(-49),
   }; (void)triangle32; (void)triangle16;
 
   // Video
@@ -194,6 +212,10 @@ int main(int argc, char **argv)
 
   u16 line[] = {
     // setup
+    ENCODE_IMM8(OP_MOV, R0, DEV_GFX),
+    ENCODE_IMM8(OP_MOV, R1, true),
+    ENCODE_SYS(SDEV),
+
     ENCODE_IMM8(OP_LEA, R0, 12+0),
     ENCODE_IMM8(OP_MOV, R1, 0   ),   // R1 = first pixel in VRAM
     ENCODE_LDP(         R2, R0  ),
@@ -214,6 +236,10 @@ int main(int argc, char **argv)
   }; (void)line;
 
   u16 dot[] = {
+    ENCODE_IMM8(OP_MOV, R0, DEV_GFX),
+    ENCODE_IMM8(OP_MOV, R1, true),
+    ENCODE_SYS(SDEV),
+
     ENCODE_IMM8(OP_LEA, R0, 5+0),  // R0 = address of array of color
     ENCODE_IMM8(OP_MOV, R1, 0),
     ENCODE_LDP(         R2, R0),
@@ -346,133 +372,29 @@ int main(int argc, char **argv)
   u16 rom_size = sizeof(_rom) / sizeof((_rom)[0]);    \
   memcpy(rom, _rom, sizeof(_rom));
 
-#define DUMP_ROM(rom) dump("example/" #rom ".rom", rom, rom_size)
+#define DUMP_ROM(rom) dump("example/" #rom "/u160", rom, rom_size)
 
-  INIT_ROM(rom19);
-  DUMP_ROM(rom19);
+  INIT_ROM(line);
+  DUMP_ROM(line);
 
-  bool is_gui    = true;
   bool is_poison = false;
 
   u16 *roms_data[] = { rom };
   u16 roms_size[]  = { rom_size };
 
-  u8 err_code = run_rom(roms_data, roms_size, ARRLEN(roms_data), is_gui, is_poison);
+  u8 err_code = run_rom(roms_data, roms_size, ARRLEN(roms_data), is_poison);
 
   LOGI("VM exiting with code %d", err_code);
 
   return 0;
+}
 
 #else
-  static char out[4096];
-  setvbuf(stdout, out, _IOFBF, sizeof out);
-
 #if defined(__ANDROID__)
-
-  struct android_app *app = GetAndroidApp();
-
-  const char *external_files_dir = app->activity->externalDataPath;
-  const char *internal_files_dir = app->activity->internalDataPath;
-  const char romset_path[PATH_MAX] = { 0 };
-  snprintf((char*)romset_path, sizeof(romset_path), "%s/game/", external_files_dir);
-
-  struct stat st;
-  if (stat(romset_path, &st) == 0 && S_ISDIR(st.st_mode)) {
-    RomSet set = { 0 };
-    if (!romset_load(romset_path, &set)) return 1;
-    // Android default is gui and without poison
-    u8 err_code =  run_rom(set.rom_data, set.rom_size, set.rom_count, true, false);
-    LOGI("VM exiting with code %d", err_code);
-    return 0;
-  } else {
-    InitWindow(SCREEN_W, SCREEN_H, "AVM");
-    SetTargetFPS(TARGET_FPS);
-
-    const char *msg = "No romset found :(";
-    int fontSize = 15;
-    int x = (SCREEN_W - MeasureText(msg, fontSize)) / 2;
-    int y = (SCREEN_H - fontSize) / 2;
-
-    while (!WindowShouldClose()) {
-      BeginDrawing();
-      ClearBackground(BLACK);
-      DrawText(msg, x, y, fontSize, WHITE);
-      EndDrawing();
-    }
-
-    CloseWindow();
-    return 0;
-  }
-
-  (void)argc;
-  (void)argv;
-  (void)dump;
-  (void)pixel;
-  (void)read_rom;
-  (void)internal_files_dir;
-
+#  include "loader/android.c"
 #elif defined(__linux)
-  const char *program_name = basename(argv[0]);
-  if (argc < 2) {
-    fprintf(stderr,
-        "Usage: %s <ROM> [OPTIONS]\n"
-        "\n"
-        "Arguments:\n"
-        "  <ROM>    a .rom file or a ROM set directory\n"
-        "\n"
-        "Options:\n"
-        "  --gui       open a window for graphics output\n"
-        "  --poison    adding a garbage data to the VM state to simulate a real hardware\n",
-        program_name);
-    return 1;
-  }
-
-  const char *GUI_FLAG    = "--gui";
-  const char *POISON_FLAG = "--poison";
-  const char *ROM_PATH    = argv[1];
-  bool is_gui    = false;
-  bool is_poison = false;
-  bool is_romset = false;
-  u8   err_code  = ERR_OK;
-  struct stat st = { 0 };
-
-  for(int i = 2; i < argc; ++i) {
-         if(strcmp(argv[i], GUI_FLAG)    == 0) { is_gui    = true;                              }
-    else if(strcmp(argv[i], POISON_FLAG) == 0) { is_poison = true;                              }
-    else                                       { LOGE("Unknown Options %s", argv[i]); return 1; }
-  }
-
-  if(stat(ROM_PATH, &st) == 0 && S_ISDIR(st.st_mode)) is_romset = true;
-
-  if(is_romset) {
-    RomSet set = { 0 };
-    if (!romset_load(ROM_PATH, &set)) return 1;
-    err_code = run_rom(set.rom_data, set.rom_size, set.rom_count, is_gui, is_poison);
-  } else {
-    FILE *fp = fopen(ROM_PATH, "rb");
-
-    if(fp == NULL) {
-      fprintf(stderr, "%s: failed to open %s : %s\n", program_name, ROM_PATH, strerror(errno));
-      return 1;
-    }
-
-    u16 rom[MAX_ROM_SIZE] = { 0 };
-    u16 rom_size = read_rom(fp, rom, MAX_ROM_SIZE - 1);
-    u16 *roms[]     = { rom      };
-    u16 roms_size[] = { rom_size };
-
-    err_code = run_rom(roms, roms_size, ARRLEN(roms_size), is_gui, is_poison);
-
-    fclose(fp);
-  }
-
-  LOGI("VM exiting with code %d", err_code);
-  return err_code;
-
-  (void)dump;
-  (void)pixel;
+#  include "loader/linux.c"
 #else
-#error "unsupported OS"
+#  error   "unsupported OS"
 #endif // __ANDROID__
 #endif // 0
-}

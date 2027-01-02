@@ -19,21 +19,21 @@ static int chip_open(const char *dir, char kind, unsigned n, FILE **out, u32 *ma
   *out = NULL;
 
   for (int i = 0; i < 3; i++) {
-    if (kind == 'u' && bits[i] == 32) continue;     // code is 16-bit at most
+    if(kind == 'u' && bits[i] == 32) continue;     // code is 16-bit at most
 
     char path[PATH_MAX] = { 0 };
     snprintf(path, sizeof(path), "%s/%c%u%u", dir, kind, bits[i], n);
-    FILE *f = fopen(path, "rb");
-    if (!f) continue;
+    FILE *fp = fopen(path, "rb");
+    if( !fp ) continue;
 
-    if (found) {
+    if( found ) {
       LOGE("duplicate chip %c%u in %s", kind, n, dir);
-      fclose(f);
+      fclose(fp);
       fclose(*out);
       return -1;
     }
     found      = true;
-    *out       = f;
+    *out       = fp;
     *max_words = bits[i] == 32 ? UINT32_MAX : (u32)1 << bits[i];
   }
   return found;
@@ -46,17 +46,17 @@ static bool chip_read(FILE *f, u32 max_words, u16 **buf, u32 *words)
   long bytes = ftell(f);
   rewind(f);
 
-  if (bytes <= 0 || bytes % 2 || (u32)(bytes / 2) > max_words) {
+  if(bytes <= 0 || bytes % 2 || (u32)(bytes / 2) > max_words) {
     LOGE("invalid chip size (%ld bytes)", bytes);
     return false;
   }
 
   u32 n   = (u32)(bytes / 2);
-  u16 *p  = realloc(*buf, (size_t)(*words + n) * sizeof(u16));
-  if (!p) return false;
+  u16 *p  = (u16*)realloc(*buf, (size_t)(*words + n) * sizeof(u16));
+  if( !p ) return false;
   *buf = p;
 
-  if (fread(p + *words, sizeof(u16), n, f) != n) return false;
+  if(fread(p + *words, sizeof(u16), n, f) != n) return false;
   *words += n;
   return true;
 }
@@ -70,14 +70,14 @@ static bool romset_load(const char *dir, RomSet *set)
   // code chips: u?0, u?1, ...
   for (unsigned n = 0; n < MAX_ROM_COUNT; n++) {
     int r = chip_open(dir, 'u', n, &f, &max);
-    if (r < 0) return false;
-    if (r == 0) break;
+    if(r < 0) return false;
+    if(r == 0) break;
 
     u16 *buf = NULL;
     u32 words = 0;
     bool ok = chip_read(f, max, &buf, &words) && words < MAX_ROM_SIZE;
     fclose(f);
-    if (!ok) {
+    if( !ok ) {
       LOGE("failed to load code chip %u", n);
       free(buf);
       return false;
@@ -87,7 +87,7 @@ static bool romset_load(const char *dir, RomSet *set)
     set->rom_count   = (u8)(n + 1);
   }
 
-  if (set->rom_count == 0) {
+  if( set->rom_count == 0 ) {
     LOGE("no start rom (u80/u160) in %s", dir);
     return false;
   }
@@ -95,12 +95,12 @@ static bool romset_load(const char *dir, RomSet *set)
   // data chips: d?0, d?1, ...
   for (unsigned n = 0; ; n++) {
     int r = chip_open(dir, 'd', n, &f, &max);
-    if (r < 0) return false;
-    if (r == 0) break;
+    if(r < 0) return false;
+    if(r == 0) break;
 
-    bool ok = chip_read(f, max, &avm_data, &avm_words);
+    bool ok = chip_read(f, max, &avm.data, &avm.words);
     fclose(f);
-    if (!ok) return false;
+    if( !ok ) return false;
   }
   return true;
 }

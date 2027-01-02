@@ -4,11 +4,12 @@ set -e
 
 TARGET_OS=${TARGET_OS:-Linux}
 BUILD_TYPE=${BUILD_TYPE:-Release}
-CC=clang
+CC=${CC:-clang}
 
 read -ra USER_CFLAGS <<< "${CFLAGS-}"
-CFLAGS=(-Wall -Wextra "${USER_CFLAGS[@]}")
-read -ra LDFLAGS <<< "${LDFLAGS-}"
+CFLAGS=(-Wall -Wextra "${USER_CFLAGS[@]}" )
+read -ra USER_LDFLAGS <<< "${LDFLAGS-}"
+LDFLAGS=("${USER_LDFLAGS[@]}")
 
 BUILDIR=build
 SRCDIR=src

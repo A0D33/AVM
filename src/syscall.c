@@ -96,7 +96,7 @@ static u8 _SPRT(void)
 static u8 _SDRD(void)
 {
   u32 addr = ((u32)avm.cpu[R1] << 16) | avm.cpu[R0];
-  avm.cpu[R0] = addr < avm_words ? avm_data[addr] : 0;
+  avm.cpu[R0] = addr < avm.words ? avm.data[addr] : 0;
   return 0;
 }
 
@@ -110,13 +110,13 @@ static u8 _SBLT(void)
   u32 n    = avm.cpu[R3];
 
   // reject runs that leave the video frame or the data ROM
-  if(pos + n > 160 * 120 || addr > avm_words || n > avm_words - addr) return ERR_INVALID_MEMORY_ADDRESS;
+  if(pos + n > 160 * 120 || addr > avm.words || n > avm.words - addr) return ERR_INVALID_MEMORY_ADDRESS;
 
   u16 *vram = &avm.vram[0][0];
 
   for(u32 i = 0; i < n; i++, pos++) {
     u32 x = pos % 160, y = pos / 160;
-    u16 c = avm_data[addr + i];
+    u16 c = avm.data[addr + i];
 
     // top-left screen pixel; 70 is the video's top offset
     u16 *p = vram + (70 + y + y / 2) * SCREEN_W + x + x / 2;
@@ -152,9 +152,62 @@ static u8 _SFIL(void)
   return 0;
 }
 
+// R0 = device (DEV_GFX = 0, DEV_AUDIO = 1), R1 = state (1 = open, 0 = close)
+static u8 _SDEV(void)
+{
+  u16 dev  = avm.cpu[R0];
+  u16 open = avm.cpu[R1];
+
+  switch(dev) {
+    case DEV_GFX: {
+      if( open ) {
+        monitor_open();
+        avm.gfx_open = true;
+      } else {
+        avm.gfx_open = false;
+        monitor_close();
+      }
+    } break;
+    case DEV_AUDIO: {
+      if( open ) {
+        speaker_open(avm.cpu[R2], avm.cpu[R3], avm.cpu[R4]);
+        avm.audio_open = true;
+      } else {
+        avm.audio_open = false;
+        speaker_close();
+      }
+    } break;
+    default: {
+      LOGE("invalid device (%d) pc=0x%04X", dev, avm.pc);
+      return ERR_INVALID_DEV_NUMBER;
+    }
+  }
+
+  return 0;
+}
+
+// Write PCM words from RAM (R3 == 0) or Data ROM (R3 != 0) into audio stream
+// R0:R1 = address (RAM ptr if R3 == 0, Data ROM 32-bit word addr if R3 != 0)
+// R2    = word count, R3 = from_data -> returns R0 = words written
+static u8 _SABL(void)
+{
+  u32 words = avm.cpu[R2];
+  if (avm.cpu[R3] == 0) {
+    u32 addr = avm.cpu[R0];
+    u32 safe = addr < MAX_RAM_SIZE ? (MAX_RAM_SIZE - addr) : 0;
+    avm.cpu[R0] = speaker_write(&avm.ram[avm.rc][addr], words, safe);
+  } else {
+    u32 addr = ((u32)avm.cpu[R1] << 16) | avm.cpu[R0];
+    u32 safe = addr < avm.words ? (avm.words - addr) : 0;
+    avm.cpu[R0] = speaker_write(addr < avm.words ? &avm.data[addr] : NULL, words, safe);
+  }
+  return 0;
+}
+
 #define BIND(SYS) [SYS] = _##SYS
 
 static u8 (*_SYS[])(void) = {
   BIND(SDMP), BIND(SBRK),/*BIND(SEXT),*/BIND(SINT), BIND(SLDR),
   BIND(SPRT), BIND(STIM), BIND(SDRD),   BIND(SBLT), BIND(SFIL),
+  BIND(SDEV), BIND(SABL),
 };

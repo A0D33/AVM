@@ -42,13 +42,14 @@ static struct {
   u16 pc; // program counter
   u8  vc; // video   counter
 
-  bool frame_done;
+  u16 *data;
+  u32 words;
+
   u16  frames;
+  bool frame_done;
+  bool gfx_open;
+  bool audio_open;
 } avm = { 0 };
-
-static u16 *avm_data = NULL;
-static u32 avm_words = 0;
-
 
 //             VRAM
 //   * * * * * * * * * * * * *
@@ -105,6 +106,7 @@ typedef enum {
   ERR_UNEXPECTED_ERROR,
   ERR_INVALID_OPCODE,
   ERR_INVALID_SYS_NUMBER,
+  ERR_INVALID_DEV_NUMBER,
   ERR_INVALID_MODE,
 
   ERR_INVALID_DMP_FORMAT,
@@ -133,7 +135,14 @@ typedef enum {
   SDRD = 0x09,
   SBLT = 0x0A,
   SFIL = 0x0B,
+  SDEV = 0x0C,
+  SABL = 0x0D,
 } SYS_Number;
+
+typedef enum {
+  DEV_GFX   = 0x0,
+  DEV_AUDIO = 0x1,
+} DEV_Type;
 
 typedef enum {
   DNUM = 0x0,
@@ -161,7 +170,7 @@ typedef enum {
 #define CH2(a, b)  ( ENCODE_LO((a)) | ENCODE_HI((b)) )   // a = LO, b = HI
 
 
-#define RGB565(r, g, b) ( (((r) >> 3 ) << 11) | (((g) >> 2 ) << 5) | ((b) >> 3 ))
+#define RGB565(r, g, b) ( (((r) >> 3 ) << 11) | (((g) >> 2 ) << 5) | ((b) >> 3 ) )
 
 // NOTE: colors are 16-bit RGB565, but MOV imm only takes 8 bits.
 //       Load them in two steps:
