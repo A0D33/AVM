@@ -30,6 +30,6 @@ $ ./build/avm ./example/line           # draw a red horizontal line at x:0
 $ ./build/avm ./example/triangle32     # draw a rotated RGB triangle with 32 frame
 $ ./build/avm ./example/triangle16     # draw a rotated RGB triangle with 16 frame
 $ ./build/avm ./example/triangle-bonus # BONUS !!!
-$ ./build/avm ./example/Bad-Apple      # BONUS !!! ( Run A ROM SET )
+$ ./build/avm ./example/Bad-Apple      # BONUS !!!
 
 ```
